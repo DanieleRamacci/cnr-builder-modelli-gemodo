@@ -166,6 +166,12 @@ versione e le impronte di dati e PDF. Se la registrazione fallisce il PDF non
 viene consegnato (`503 REGISTRO_GENERAZIONI_NON_DISPONIBILE`): si ripete la
 chiamata.
 
+Le impronte preparano una **verifica amministrativa** (dato un PDF, o un
+riferimento con i suoi dati, dire se corrisponde a una generazione registrata).
+È una funzione futura, **non disponibile in questo rilascio**: oggi
+l'amministratore consulta il registro attività, ma non c'è un'API né una pagina
+che verifichi un PDF o dei dati.
+
 ## Errori ricorrenti
 
 | Codice | Quando |

@@ -319,5 +319,7 @@ segue l'indicazione del docstring oggi ottiene 13 rossi e non capisce perche'.
       database per modulo di test, oppure troncamento delle tabelle fra un
       modulo e l'altro. Il vincolo e' che `modello_versione_id: 1` atteso da
       `tests/validation` non dipenda da cosa hanno scritto altri moduli
-- [ ] T102 Correggere il docstring di `backend/tests/support/postgres.py`, che
+- [x] T102 Correggere il docstring di `backend/tests/support/postgres.py`, che
       oggi consiglia una configurazione che rompe la suite
+      *Fatto 2026-11-11: ora dice di non impostare `DATABASE_URL` per la suite
+      completa e perche', e che il salto dei test viene da Docker non pronto.*

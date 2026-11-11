@@ -1080,3 +1080,28 @@ coverage:
     contract_ref: backend/tests/generazione/test_impaginazione.py
     stato: COPERTO
     note: foglio A4 con le misure del PDF (T078) e confini di pagina misurati dal renderer (T080); e2e confronta i fogli disegnati con le pagine del PDF dell'anteprima
+
+  # --- 013 generazione senza archivio e registro attivita' (T016) ---
+  - id: COV-128
+    spec_owner: specs/013-generazione-registro-verifica
+    requirement_id: FR-002
+    scenario_id: SCENARIO-12
+    contract_ref: frontend/e2e/builder-lifecycle.spec.ts
+    stato: COPERTO
+    note: lo stesso bando generato tre volte con la stessa chiave, tre PDF coi dati nuovi e tre riferimenti diversi; download 404 (FR-017); e2e su stack reale
+
+  - id: COV-129
+    spec_owner: specs/013-generazione-registro-verifica
+    requirement_id: FR-011
+    scenario_id: SCENARIO-12
+    contract_ref: frontend/e2e/registro-attivita-accesso.spec.ts
+    stato: COPERTO
+    note: registro attivita' solo con GEMODO_ADMIN; l'admin trova le generazioni col nome utente (builder-lifecycle), un non admin non ha la voce, non entra nella pagina e riceve 403 dalle API (anche .csv); test backend in tests/attivita
+
+  - id: COV-130
+    spec_owner: specs/013-generazione-registro-verifica
+    requirement_id: FR-008
+    scenario_id: SCENARIO-12
+    contract_ref: docs/integrazione-sistema-esterno.md
+    stato: DA_COPRIRE
+    note: verifica amministrativa di PDF e dati (FR-008..FR-010, T007/T008/T014) rinviata a spec futura per decisione 2026-10-06, confermata 2026-11-11; la documentazione dice che non e' disponibile

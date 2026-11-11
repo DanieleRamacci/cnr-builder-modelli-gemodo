@@ -25,6 +25,8 @@ export async function creaUtenteUsaEGetta(opzioni: {
   /** Prefisso del nome utente, per riconoscere chi ha lasciato residui. */
   prefisso: string;
   contesto: string;
+  /** `false`: senza GEMODO_ADMIN, per provare cio' che un non admin non vede (013 T015). */
+  admin?: boolean;
 }): Promise<UtenteUsaEGetta> {
   const username = `${opzioni.prefisso}-${Date.now()}`;
   const password = `local-${opzioni.prefisso}-test-1`;
@@ -120,13 +122,15 @@ export async function creaUtenteUsaEGetta(opzioni: {
   const role = await (
     await admin.get(`${REALM_ADMIN}/clients/${backend.id}/roles/GEMODO_ADMIN`)
   ).json();
-  expect(
-    (
-      await admin.post(`${REALM_ADMIN}/users/${userId}/role-mappings/clients/${backend.id}`, {
-        data: [role],
-      })
-    ).ok(),
-  ).toBeTruthy();
+  if (opzioni.admin !== false) {
+    expect(
+      (
+        await admin.post(`${REALM_ADMIN}/users/${userId}/role-mappings/clients/${backend.id}`, {
+          data: [role],
+        })
+      ).ok(),
+    ).toBeTruthy();
+  }
 
   return {
     username,

@@ -1,9 +1,17 @@
-"""PostgreSQL test support for integration tests.
+"""PostgreSQL per i test di integrazione.
 
-Tests that need a real database can use ``postgres_database_url``. In CI or local
-developer environments set ``DATABASE_URL`` to reuse an existing PostgreSQL instance.
-When it is absent, the fixture tries Testcontainers and skips cleanly if Docker is not
-available.
+I test che vogliono un database vero usano ``postgres_database_url``.
+
+**Per la suite completa non impostare ``DATABASE_URL``**: la fixture avvia con
+Testcontainers un PostgreSQL usa-e-getta per la sessione, e salta in modo
+pulito se Docker non e' raggiungibile o il container non parte (succede anche
+quando Docker e' appena avviato: rilanciare). E' cosi' che gira la CI.
+
+``DATABASE_URL`` serve solo a far girare **un modulo alla volta** contro
+un'istanza gia' attiva. Sull'intera suite un'istanza condivisa da' falsi rossi:
+alcuni moduli si aspettano un database vuoto (per esempio
+``modello_versione_id: 1`` in ``tests/validation``) e trovano i dati scritti dagli
+altri (009 T101, ancora aperto).
 """
 
 from __future__ import annotations

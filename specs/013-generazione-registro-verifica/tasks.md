@@ -85,16 +85,28 @@ senza esporre nuove API.
 - [x] T013 Pagina "Registro attivita'": filtri, elenco, dettaglio, esportazione.
 - [ ] T014 **RINVIATO a spec futura**: pagina "Verifica documento": carica PDF;
       verifica dati.
-- [ ] T015 e2e su stack reale: generazione ripetuta con la stessa chiave,
+- [x] T015 e2e su stack reale: generazione ripetuta con la stessa chiave,
       registro attivita' (admin si', altri no), riferimento nuovo a ogni
       chiamata e download assente. **Fuori da questo incremento**: verifica del
       PDF ricevuto/alterato e verifica dati, coperte dalla spec futura.
+      *Fatto 2026-11-11: generazione ripetuta, riferimenti, download 404 e
+      registro per l'admin in `builder-lifecycle.spec.ts`; "altri no" nel nuovo
+      `registro-attivita-accesso.spec.ts` (utente senza GEMODO_ADMIN: niente voce
+      di menu, pagina non raggiungibile, 403 dalle API anche `.csv`). Verdi su
+      stack reale.*
 
 ## Phase 6: Documentazione e consegna
 
-- [ ] T016 `docs/api-per-geban.md` sezioni 5 e 6, catalogo errori,
+- [x] T016 `docs/api-per-geban.md` sezioni 5 e 6, catalogo errori,
       `docs/quality-coverage-matrix.yaml`; testo dell'avviso per GEBAN. La
       documentazione deve dire esplicitamente che la verifica PDF/dati e' una
       funzione amministrativa futura, non disponibile in questo rilascio.
-- [ ] T017 Suite completa backend e frontend, build di produzione; avviso
-      sulla migrazione prima del deploy.
+      *Fatto 2026-11-11: `api-per-geban.md` e' stata divisa il 2026-10-07; le
+      sezioni stanno in `docs/integrazione-sistema-esterno.md` (rigenerazione,
+      conservazione) con la frase sulla verifica futura; catalogo errori con
+      `REGISTRO_GENERAZIONI_NON_DISPONIBILE`; matrice COV-128..COV-130.*
+- [x] T017 Suite completa backend e frontend, build di produzione; avviso
+      sulla migrazione prima del deploy. *2026-11-11: backend 645, frontend 257,
+      build ok, e2e 6/6 su stack reale. Le migrazioni della 013 (0029, 0030)
+      sono gia' in test dal 2026-10-05; l'avviso del prossimo deploy riguarda la
+      0032 (014 T055).*
