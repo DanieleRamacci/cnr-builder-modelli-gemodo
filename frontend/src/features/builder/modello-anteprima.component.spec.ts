@@ -546,7 +546,7 @@ describe('2b ridotta: anteprima modello', () => {
     flushDerivationConfig(http);
     fixture.detectChanges();
     expect(root.querySelector('[data-readiness]')?.textContent).toContain(
-      'non ha una tabella con la riga ripetuta per "Tematiche"',
+      'non ha una sezione ripetuta né una tabella con la riga ripetuta per "Tematiche"',
     );
 
     TestBed.resetTestingModule();
@@ -580,7 +580,148 @@ describe('2b ridotta: anteprima modello', () => {
       (b) => b.textContent,
     );
     expect(blocchi.some((b) => b?.includes('2 righe ripetute per "articolazioni"'))).toBe(true);
-    expect(blocchi.some((b) => b?.includes('va in una riga di tabella ripetuta'))).toBe(true);
+    expect(
+      blocchi.some((b) =>
+        b?.includes('va in una sezione ripetuta o in una riga di tabella ripetuta'),
+      ),
+    ).toBe(true);
+    verifica(http);
+  });
+
+  // --- Sezione ripetuta (014 FR-016i) ---------------------------------------
+
+  function tematica(testo: string, placeholder: string[]) {
+    return { ...paragrafo('tematica-p', [{ testo }]), placeholder_usati: placeholder };
+  }
+
+  function conRipetuta(contenuto: object[], ripetiPer: string | null = 'articolazioni') {
+    const base = sezioniCon(
+      [{ ...sezioniResponse.sezioni[0].contenuto[0] }],
+      contenuto,
+    ) as typeof sezioniResponse;
+    return {
+      ...base,
+      sezioni: base.sezioni.map((sezione, i) =>
+        i === 1 ? { ...sezione, ripeti_per: ripetiPer } : sezione,
+      ),
+    };
+  }
+
+  it('accepts a repeated text section in place of the table and marks it in the outline', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      conRipetuta([
+        tematica(
+          'Tematica {{articolazioni.descrizione}}: {{articolazioni.campi.numero_posti}} posti',
+          ['articolazioni.descrizione', 'articolazioni.campi.numero_posti'],
+        ),
+      ]),
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    expect(root.querySelectorAll('[data-readiness-block]').length).toBe(0);
+    expect(root.querySelector('[data-sezione-ripetuta]')?.textContent).toContain(
+      'si ripete per ogni elemento di Tematiche',
+    );
+    const menu = root.querySelector('[data-ripeti-sezione="s2"]') as HTMLSelectElement;
+    expect(menu.value).toBe('articolazioni');
+    expect(menu.closest('.section-editor')?.classList).toContain('ripetuta');
+    verifica(http);
+  });
+
+  it('blocks main-procedure fields and repeated rows inside a repeated section', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      conRipetuta([
+        tematica('Tematica {{articolazioni.codice}} del bando {{titolo_it}}', [
+          'articolazioni.codice',
+          'titolo_it',
+        ]),
+        tabella('t1', 1),
+      ]),
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    const blocchi = Array.from(root.querySelectorAll('[data-readiness-block]')).map(
+      (b) => b.textContent ?? '',
+    );
+    expect(
+      blocchi.some((b) =>
+        b.includes(
+          `{{titolo_it}} non e' di un elemento di "articolazioni"; mettilo in una sezione fissa`,
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      blocchi.some((b) => b.includes('riga 1: una riga ripetuta non sta in una sezione ripetuta')),
+    ).toBe(true);
+    // Il totale fisso della tabella usa {{numero_posti}}, del bando principale.
+    expect(blocchi.some((b) => b.includes(`{{numero_posti}} non e' di un elemento`))).toBe(true);
+    verifica(http);
+  });
+
+  it('sends the chosen repetition of a section when saving', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      conRipetuta(
+        [
+          tematica('Posti {{articolazioni.campi.numero_posti}}', [
+            'articolazioni.campi.numero_posti',
+          ]),
+        ],
+        null,
+      ),
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+    const bloccatoPrima = Array.from(root.querySelectorAll('[data-readiness-block]')).some((b) =>
+      b.textContent?.includes('va in una sezione ripetuta'),
+    );
+    expect(bloccatoPrima).toBe(true);
+
+    const menu = root.querySelector('[data-ripeti-sezione="s2"]') as HTMLSelectElement;
+    menu.value = 'articolazioni';
+    menu.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    // Resta solo l'invito a salvare: le regole dei sottobandi sono rispettate.
+    expect(
+      Array.from(root.querySelectorAll('[data-readiness-block]')).map((b) => b.textContent?.trim()),
+    ).toEqual(['Ci sono modifiche non salvate: salva il documento prima di cambiare stato.']);
+    const richiesta = salva(root, http);
+    const inviate = (
+      richiesta.request.body as { sezioni: { codice: string; ripeti_per?: string }[] }
+    ).sezioni;
+    expect(inviate.map((s) => [s.codice, s.ripeti_per])).toEqual([
+      ['s1', undefined],
+      ['s2', 'articolazioni'],
+    ]);
+    richiesta.flush(
+      conRipetuta([
+        tematica('Posti {{articolazioni.campi.numero_posti}}', [
+          'articolazioni.campi.numero_posti',
+        ]),
+      ]),
+    );
+    verifica(http);
+  });
+
+  it('does not offer section repetition on a single model', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglio);
+    flushSections(http);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-ripeti-sezione]')).toBeNull();
     verifica(http);
   });
 

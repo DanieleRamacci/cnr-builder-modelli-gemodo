@@ -15,6 +15,7 @@ from app.db.session import get_db
 from app.builder import repository as builder_repository
 from app.generazione.renderer import (
     PlaceholderSenzaValore,
+    espandi_sezioni,
     render_documento,
     render_pdf,
     sostituisci_placeholder,
@@ -79,10 +80,12 @@ class GenerazioneDocumentiService:
         documentale = builder_repository.composizione_documentale(version)
         try:
             if documentale.blocchi:
-                blocchi = sostituisci_placeholder(documentale.blocchi, request.dati)
+                # 014 FR-016i: una sezione ripetuta esce una volta per elemento.
+                espanso = espandi_sezioni(builder_repository.sezioni_per_resa(version), request.dati)
+                blocchi = sostituisci_placeholder(espanso.blocchi, request.dati)
                 contenuto = render_documento(
                     titolo=titolo, blocchi=blocchi,
-                    inizi_sezione=builder_repository.inizi_sezione(version),
+                    inizi_sezione=espanso.inizi_sezione,
                     cornice=builder_repository.cornice_del_tipo(version),
                     logo=builder_repository.logo_del_tipo(version),
                     riferimento_documentale=riferimento,

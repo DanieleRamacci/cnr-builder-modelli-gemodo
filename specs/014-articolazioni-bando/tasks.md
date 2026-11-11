@@ -293,11 +293,47 @@ singolo e multiplo.
       `cd frontend && npm run docs:sync && npm run docs:check`.
 - [x] T046 *(2026-10-26: backend 619 passati con Postgres reale, frontend 238, build ok)* Suite complete backend e frontend, build di produzione; quickstart
       §5 (un modello singolo esistente genera lo stesso PDF di prima).
-- [ ] T047 Nota di deploy: la migrazione 0031 parte all'avvio del backend;
+- [x] T047 Nota di deploy: la migrazione 0031 parte all'avvio del backend;
       annunciarla prima del redeploy. Testo per GEBAN: aggiungere
       `articolazioni` alle foglie, cercare con `multiplo=true` per i bandi con
       tematiche, mandare gli elementi in `dati`.
-- [ ] T048 Hook `after_implement`: `speckit.adev-quality.review` (obbligatorio).
+      *Fatto 2026-10-26: commit e71e142, deploy in test con Coolify (migrazione
+      0031 applicata all'avvio). Verificato su dev-gemodo: integrazione GEBAN
+      CONFORME con contratto 0.8.0; Swagger con discovery 0.8.0, catalogo
+      0.10.0, builder 0.15.0; catalogo senza filtro con gli stessi 6 modelli,
+      tutti `multiplo: false`; `multiplo=true` vuoto; `campi-richiesti`
+      invariato; `valida` di un bando singolo valido, con `articolazioni`
+      CAMPO_NON_AMMESSO. Testo per GEBAN consegnato all'utente.*
+- [ ] T048 **RINVIATO per decisione dell'utente** (2026-09-21: la review adev
+      si esegue a software completato, non a ogni spec). Hook `after_implement`:
+      `speckit.adev-quality.review` (obbligatorio).
+
+## Phase 7: Sezione ripetuta (chiarimento 2026-10-28, FR-016i)
+
+Motivo: vincolare gli elementi a una tabella e' un limite per chi scrive il
+bando; la tematica e' spesso un articolo di testo.
+
+- [x] T049 Migrazione `0032_sezione_ripetuta` (colonna facoltativa
+      `sezione_modello.ripeti_per`, solo schema); mapping, `SezioneRequest`,
+      `SezioneResponse`, copia in `clona_sezioni`, evento di audit che vede il
+      cambio di ripetizione come modifica della sezione.
+- [x] T050 `violazioni_ripetizioni` (`backend/app/quality/document_model.py`)
+      al posto di `violazioni_righe_ripetute`: regole per sezione ripetuta,
+      riga ripetuta e pubblicazione con l'una o l'altra.
+- [x] T051 `espandi_sezioni` (`backend/app/generazione/renderer.py`): copie
+      per elemento con `ordine` progressivo, inizi di sezione per copia e
+      origine dei blocchi; usata da generazione, anteprima (due copie) e
+      impaginazione (una copia, blocchi riportati a sezione e `id`).
+- [x] T052 Test di integrazione in `backend/tests/builder/test_modello_multiplo.py`
+      (generazione del 367.501 con sezione di testo, regole, edizione inglese,
+      anteprima e impaginazione).
+- [x] T053 Builder: scelta "Ripeti per ogni elemento di ..." sulla sezione,
+      bordo a tratti, nota nel sommario; controlli locali allineati al backend;
+      test in `modello-anteprima.component.spec.ts`.
+- [x] T054 Documentazione: `docs/contratto-dati.md`, `docs/formato-documentale.md`,
+      `docs/architettura.md`, `docs/casi/geban.md`; `npm run docs:sync`.
+- [ ] T055 Nota di deploy: la migrazione 0032 parte all'avvio del backend
+      (solo una colonna facoltativa, nessun dato toccato).
 
 ---
 

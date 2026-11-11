@@ -21,6 +21,11 @@ Una **versione** di un modello contiene una sequenza ordinata di **sezioni**
 sequenza ordinata di **blocchi**. La sezione ha un nome (`codice`, libero fino
 a 128 caratteri, unico nella versione) e un `ordine`.
 
+In un modello multiplo una sezione può dichiarare `ripeti_per`, il codice di un
+campo ripetibile: nel PDF la sezione esce una volta per ogni elemento, nell'ordine
+dei dati (vedi [Campi ripetibili](contratto-dati.md#campi-ripetibili-080)).
+Senza `ripeti_per` la sezione esce una volta.
+
 La **cornice di pagina** (logo, intestazione, piè di pagina) non è un blocco:
 appartiene al tipo documento e si configura a parte (vedi sotto).
 
@@ -112,7 +117,7 @@ quindi si legge anche su carta. Ogni altro schema (`javascript:`, `file:`...)
 - **Nessuna voce porta il proprio numero.** Lo calcola la resa: inserendo una
   voce in mezzo, le successive si rinumerano. Il contatore del primo livello
   prosegue fra gli elenchi della stessa sezione e riparte all'inizio di ogni
-  sezione e a ogni blocco `TITOLO`; quello del secondo livello riparte a ogni
+  sezione, di ogni copia di una sezione ripetuta e a ogni blocco `TITOLO`; quello del secondo livello riparte a ogni
   voce di primo livello. Le voci puntate non consumano numeri.
 - Rientri come in Word: marcatore a 0,63 cm, testo a 1,27 cm, più 1,27 cm per
   il secondo livello. Il testo che va a capo resta allineato al testo.

@@ -53,6 +53,30 @@ valido e si rende come prima.
 La riga ripetuta diventa tre righe, nell'ordine dei dati. La riga fissa
 "Totale" usa un segnaposto del padre ed esce una volta.
 
+## Sezione ripetuta (2026-10-28, FR-016i)
+
+La stessa ripetizione si dichiara sulla sezione invece che sulla riga, nel
+corpo di `PUT .../versioni/{versioneId}/sezioni`:
+
+```json
+{
+  "codice": "art-3-tematica",
+  "ordine": 3,
+  "ripeti_per": "articolazioni",
+  "contenuto": [
+    {"id": "titolo", "tipo": "TITOLO", "posizionamento": "BODY", "ordine": 0,
+     "frammenti": [{"testo": "Tematica {{articolazioni.descrizione}}"}],
+     "placeholder_usati": ["articolazioni.descrizione"]},
+    {"id": "testo", "tipo": "PARAGRAFO", "posizionamento": "BODY", "ordine": 1,
+     "frammenti": [{"testo": "Posti {{articolazioni.campi.numero_posti}}, sede {{articolazioni.campi.sede_lavoro}}."}],
+     "placeholder_usati": ["articolazioni.campi.numero_posti", "articolazioni.campi.sede_lavoro"]}
+  ]
+}
+```
+
+Con il bando 367.501 la sezione esce tre volte, A, B e C, al posto in cui
+sta nel documento. Una sezione senza `ripeti_per` esce una volta.
+
 ## Regole
 
 Vedi [data-model.md](../data-model.md#3-formato-documentale-gemodo_document_v1-esteso-additivo).

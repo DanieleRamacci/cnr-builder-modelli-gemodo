@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (FR-016: impaginazione degli elementi, aperta il 2026-10-07)
+- [x] No [NEEDS CLARIFICATION] markers remain (FR-016 chiusa il 2026-10-26: riga di tabella ripetuta)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -33,3 +33,7 @@
 
 - The duplicate-label insertion warning requested by the user is intentionally
   out of scope and recorded as a future improvement, not a requirement here.
+- 2026-10-26: ricontrollata dopo i chiarimenti del giorno (sottobandi con gli
+  stessi campi, modello multiplo separato, `multiplo` nel catalogo, doppioni)
+  e dopo l'implementazione. Spec, piano, task e codice allineati; nessun
+  marcatore aperto.

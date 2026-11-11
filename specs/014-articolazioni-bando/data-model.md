@@ -76,6 +76,16 @@ Regole sulla versione:
 | `celle` | list[CellaTabella] | tante quante `colonne` |
 | `ripeti_per` | string \| null | codice di un campo ripetibile della versione; null = riga fissa |
 
+### SezioneModello: `ripeti_per` (nuova, 2026-10-28, FR-016i)
+
+| Chiave | Tipo | Note |
+|---|---|---|
+| `ripeti_per` | string \| null | colonna `sezione_modello.ripeti_per` (migrazione 0032); codice di un campo ripetibile della versione; null = sezione che esce una volta |
+
+Non entra nel blocco: e' della sezione, come `codice` e `ordine`. La resa
+moltiplica la sezione prima di sostituire i segnaposti
+(`renderer.espandi_sezioni`).
+
 ### CellaTabella (nuova)
 
 | Chiave | Tipo | Note |
@@ -90,15 +100,18 @@ Regole sulla versione:
 |---|---|---|
 | numero di celle diverso dal numero di colonne | `MODELLO_DOCUMENTALE_NON_VALIDO` | R6 |
 | `ripeti_per` che non e' un campo ripetibile della versione | `PLACEHOLDER_NON_VALIDO` | FR-016 |
-| segnaposto di elemento fuori da una riga ripetuta sul suo campo | `PLACEHOLDER_NON_VALIDO` | FR-016b |
-| segnaposto principale dentro una riga ripetuta | `PLACEHOLDER_NON_VALIDO` | FR-016b |
+| segnaposto di elemento fuori da una riga o sezione ripetuta sul suo campo | `PLACEHOLDER_NON_VALIDO` | FR-016b |
+| segnaposto principale dentro una riga o sezione ripetuta | `PLACEHOLDER_NON_VALIDO` | FR-016b |
+| riga ripetuta dentro una sezione ripetuta | `PLACEHOLDER_NON_VALIDO` | FR-016i |
+| sezione ripetuta in un modello singolo o su un campo non ripetibile | `PLACEHOLDER_NON_VALIDO` | FR-016i |
 | `{{<campo ripetibile>}}` da solo, ovunque | `PLACEHOLDER_NON_VALIDO` | FR-015 |
-| modello multiplo senza riga ripetuta per un suo campo ripetibile | `PLACEHOLDER_NON_VALIDO` | FR-009d |
+| modello multiplo senza sezione ne' riga ripetuta per un suo campo ripetibile | `PLACEHOLDER_NON_VALIDO` | FR-009d |
 | due righe ripetute sullo stesso campo nella stessa tabella | `PLACEHOLDER_NON_VALIDO` | FR-016h |
 | modello singolo con `ripeti_per` | `PLACEHOLDER_NON_VALIDO` | FR-009b |
 
-Avvisi non bloccanti, calcolati dal builder (FR-016h): righe ripetute sullo
-stesso campo in piu' tabelle; stesso segnaposto due volte nella stessa riga.
+Avvisi non bloccanti, calcolati dal builder (FR-016h, FR-016i): righe ripetute
+sullo stesso campo in piu' tabelle; stesso segnaposto due volte nella stessa
+riga; sezione ripetuta che non usa campi dell'elemento.
 
 ### Segnaposti
 

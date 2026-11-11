@@ -215,6 +215,9 @@ class SezioneRequest(BaseModel):
     codice: str = Field(min_length=1, max_length=128)
     ordine: int = Field(ge=0)
     contenuto: list[BloccoDocumento] = Field(default_factory=list)
+    # 014 FR-016i: il codice di un campo ripetibile della versione; la sezione
+    # esce una volta per ogni suo elemento. Assente, esce una volta.
+    ripeti_per: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class RichiestaAnteprima(BaseModel):
@@ -287,6 +290,7 @@ class SezioneResponse(BaseModel):
     codice: str
     ordine: int
     contenuto: list[BloccoDocumento]
+    ripeti_per: str | None = None
 
 
 class SezioniResponse(BaseModel):

@@ -1,4 +1,4 @@
-"""Modello multiplo: creazione, tabella con riga ripetuta, validazione, generazione, catalogo (014).
+"""Modello multiplo: creazione, riga e sezione ripetute, validazione, generazione, catalogo (014).
 
 Passa dalle API HTTP contro PostgreSQL reale, come il resto della cartella. Il
 discovery e' un server HTTP di prova perche' l'integratore e' un sistema
@@ -9,9 +9,11 @@ determinato con tre tematiche.
 from __future__ import annotations
 
 import uuid
+from io import BytesIO
 
 import pytest
 import sqlalchemy as sa
+from pypdf import PdfReader
 from sqlalchemy.orm import Session
 
 from tests.builder.test_builder_flow_api import (  # noqa: F401  (fixtures)
@@ -283,7 +285,7 @@ def test_la_bozza_del_multiplo_si_salva_senza_tabella_ma_non_si_pubblica(builder
         builder_client.post(f"/api/v1/builder/modelli/{modello['id']}/versioni/{versione['id']}/{azione}")
     pubblica = builder_client.post(f"/api/v1/builder/modelli/{modello['id']}/versioni/{versione['id']}/pubblica")
     assert pubblica.status_code == 400, pubblica.text
-    assert "non ha una riga di tabella ripetuta per 'articolazioni'" in _violazioni(pubblica)
+    assert "non ha una sezione ne' una riga di tabella ripetuta per 'articolazioni'" in _violazioni(pubblica)
 
 
 @pytest.mark.integration
@@ -295,7 +297,7 @@ def test_la_bozza_del_multiplo_si_salva_senza_tabella_ma_non_si_pubblica(builder
             "non e' di un elemento di 'articolazioni'", id="principale-dentro-la-riga-ripetuta"),
         pytest.param([{**PREMESSA, "frammenti": [_frammento("Posti {{articolazioni.campi.numero_posti}}")],
                        "placeholder_usati": ["articolazioni.campi.numero_posti"]}],
-            "sta solo in una riga di tabella ripetuta", id="elemento-fuori-dalla-tabella"),
+            "sta solo in una sezione o in una riga di tabella ripetuta", id="elemento-fuori-dalla-tabella"),
         pytest.param([{**PREMESSA, "frammenti": [_frammento("{{articolazioni}}")],
                        "placeholder_usati": ["articolazioni"]}],
             "'articolazioni' non presente nel contratto dati", id="lista-grezza"),
@@ -305,7 +307,7 @@ def test_la_bozza_del_multiplo_si_salva_senza_tabella_ma_non_si_pubblica(builder
             "'sedi' non e' un campo ripetibile", id="campo-inesistente"),
     ],
 )
-def test_i_segnaposti_dei_sottobandi_stanno_solo_nella_riga_ripetuta(
+def test_i_segnaposti_dei_sottobandi_stanno_solo_dove_si_ripetono(
     builder_client, con_articolazioni, slot_pulito, blocchi, atteso,
 ):
     modello = _crea(builder_client, multiplo=True).json()
@@ -469,3 +471,169 @@ def test_il_catalogo_distingue_singolo_e_multiplo(builder_client, con_articolazi
     assert schema["items"]["required"] == ["codice", "descrizione", "campi"]
     assert schema["items"]["properties"]["campi"]["required"] == ["codice_bando", "numero_posti", "sede_lavoro"]
     assert "articolazioni" in campi["schema"]["required"]
+
+
+# --- FR-016i: sezione ripetuta -------------------------------------------------
+
+
+def _paragrafo(identificativo: str, testo: str, *, ordine: int = 0) -> dict:
+    segnaposti = []
+    resto = testo
+    while "{{" in resto:
+        nome = resto.split("{{", 1)[1].split("}}", 1)[0].strip()
+        if nome not in segnaposti:
+            segnaposti.append(nome)
+        resto = resto.split("}}", 1)[1]
+    return {"id": identificativo, "tipo": "PARAGRAFO", "posizionamento": "BODY", "ordine": ordine,
+            "frammenti": [_frammento(testo)], "placeholder_usati": segnaposti}
+
+
+ARTICOLO_TEMATICA = [
+    _paragrafo("titolo", "Tematica {{articolazioni.descrizione}} (codice {{articolazioni.campi.codice_bando}})"),
+    {"id": "dettagli", "tipo": "ELENCO", "posizionamento": "BODY", "ordine": 1,
+     "elementi": [
+         {"livello": 0, "frammenti": [_frammento("Posti: {{articolazioni.campi.numero_posti}}")]},
+         {"livello": 0, "frammenti": [_frammento("Sede: {{articolazioni.campi.sede_lavoro}}, "
+                                                 "{{articolazioni.campi.comune_sede_lavoro}}")]},
+     ],
+     "placeholder_usati": ["articolazioni.campi.numero_posti", "articolazioni.campi.sede_lavoro",
+                           "articolazioni.campi.comune_sede_lavoro"]},
+]
+
+
+def _sezioni_ripetute(client, modello_id: str, versione_id: str, *, ripetuta: list[dict], ripeti_per="articolazioni"):
+    """Una premessa fissa, l'articolo che si ripete per tematica e una chiusura fissa."""
+    return client.put(
+        f"/api/v1/builder/modelli/{modello_id}/versioni/{versione_id}/sezioni",
+        json={"sezioni": [
+            {"codice": "premessa", "ordine": 0, "contenuto": [PREMESSA]},
+            {"codice": "tematica", "ordine": 1, "ripeti_per": ripeti_per, "contenuto": ripetuta},
+            {"codice": "chiusura", "ordine": 2,
+             "contenuto": [_paragrafo("fine", "Posti complessivi: {{numero_posti}}")]},
+        ]},
+    )
+
+
+@pytest.mark.integration
+def test_una_sezione_di_testo_si_ripete_per_ogni_tematica(builder_client, con_articolazioni, slot_pulito):
+    modello = _crea(builder_client, multiplo=True).json()
+    versione = _versione(builder_client, modello["id"], con_articolazioni=True).json()
+
+    salvate = _sezioni_ripetute(builder_client, modello["id"], versione["id"], ripetuta=ARTICOLO_TEMATICA)
+
+    assert salvate.status_code == 200, salvate.text
+    assert [s["ripeti_per"] for s in salvate.json()["sezioni"]] == [None, "articolazioni", None]
+    # Basta la sezione ripetuta, senza tabella, per pubblicare il multiplo.
+    pubblicata = _pubblica_fino_in_fondo(builder_client, modello["id"], versione["id"])
+
+    generazione = builder_client.post("/api/v1/documenti/genera", json=_richiesta(pubblicata["public_id"], DATI_367_501))
+
+    assert generazione.status_code == 200, generazione.text
+    testo = estrai_testo(generazione.content)
+    titoli = [testo.index(f"(codice 367.501-{lettera})") for lettera in "ABC"]
+    assert titoli == sorted(titoli), "le copie escono nell'ordine dei dati"
+    assert testo.index("Bando 367.501") < titoli[0] and titoli[-1] < testo.index("Posti complessivi: 10")
+    assert "Tematica Tematica B - Oceanografia" in testo
+    assert "Posti: 2" in testo and "Posti: 5" in testo and "Posti: 3" in testo
+    assert "Sede: ISMAR, Napoli" in testo
+    # FR-016d: il comune facoltativo assente lascia il posto vuoto, non il segnaposto.
+    assert "Sede: IIT," in testo and "{{" not in testo
+    # La numerazione dell'elenco riparte a ogni copia, come a ogni sezione.
+    assert testo.count("1. Posti:") == 3 and testo.count("2. Sede:") == 3
+
+
+@pytest.mark.integration
+def test_l_edizione_inglese_del_multiplo_ripete_la_stessa_sezione(builder_client, con_articolazioni, slot_pulito):
+    modello = _crea(builder_client, multiplo=True).json()
+    versione = _versione(builder_client, modello["id"], con_articolazioni=True).json()
+    _sezioni_ripetute(builder_client, modello["id"], versione["id"], ripetuta=ARTICOLO_TEMATICA)
+    _pubblica_fino_in_fondo(builder_client, modello["id"], versione["id"])
+
+    edizione = builder_client.post(f"/api/v1/builder/modelli/{modello['id']}/edizioni-derivate", json={"lingua": "EN"})
+
+    assert edizione.status_code == 201, edizione.text
+    inglese = edizione.json()
+    sezioni = builder_client.get(
+        f"/api/v1/builder/modelli/{inglese['id']}/versioni/{inglese['versioni'][0]['id']}/sezioni"
+    ).json()["sezioni"]
+    assert [s["ripeti_per"] for s in sezioni] == [None, "articolazioni", None]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("ripetuta", "atteso"),
+    [
+        pytest.param([_paragrafo("p", "Tematica {{articolazioni.codice}} del bando {{codice_bando}}")],
+            "il segnaposto '{{codice_bando}}' non e' di un elemento di 'articolazioni'; "
+            "in una sezione ripetuta vanno solo i suoi", id="principale-nella-sezione-ripetuta"),
+        pytest.param([_tabella("t", [RIGA_RIPETUTA])],
+            "sezione tematica, blocco t, riga 1: una riga ripetuta non sta in una sezione ripetuta",
+            id="riga-ripetuta-nella-sezione-ripetuta"),
+        pytest.param([_tabella("t", [{"ripeti_per": None, "celle": [
+            _cella("{{articolazioni.codice}}"), _cella("{{titolo_it}}"), _cella(), _cella()]}])],
+            "il segnaposto '{{titolo_it}}' non e' di un elemento", id="principale-in-una-cella"),
+    ],
+)
+def test_nella_sezione_ripetuta_stanno_solo_i_campi_dell_elemento(
+    builder_client, con_articolazioni, slot_pulito, ripetuta, atteso,
+):
+    modello = _crea(builder_client, multiplo=True).json()
+    versione = _versione(builder_client, modello["id"], con_articolazioni=True).json()
+
+    risposta = _sezioni_ripetute(builder_client, modello["id"], versione["id"], ripetuta=ripetuta)
+
+    assert risposta.status_code == 400, risposta.text
+    assert risposta.json()["codice"] == "PLACEHOLDER_NON_VALIDO"
+    assert atteso in _violazioni(risposta)
+
+
+@pytest.mark.integration
+def test_una_sezione_si_ripete_solo_su_un_campo_ripetibile_di_un_multiplo(
+    builder_client, con_articolazioni, slot_pulito,
+):
+    multiplo = _crea(builder_client, multiplo=True).json()
+    versione_multiplo = _versione(builder_client, multiplo["id"], con_articolazioni=True).json()
+    singolo = _crea(builder_client, multiplo=False).json()
+    versione_singolo = _versione(builder_client, singolo["id"], con_articolazioni=False).json()
+
+    sconosciuto = _sezioni_ripetute(builder_client, multiplo["id"], versione_multiplo["id"],
+                                    ripetuta=[_paragrafo("p", "testo")], ripeti_per="sedi")
+    nel_singolo = _sezioni_ripetute(builder_client, singolo["id"], versione_singolo["id"],
+                                    ripetuta=[_paragrafo("p", "testo")])
+
+    assert sconosciuto.status_code == 400
+    assert "sezione tematica: 'sedi' non e' un campo ripetibile del modello" in _violazioni(sconosciuto)
+    assert nel_singolo.status_code == 400
+    assert "sezione tematica: un modello singolo non ha sezioni ripetute" in _violazioni(nel_singolo)
+
+
+@pytest.mark.integration
+def test_l_anteprima_mostra_due_copie_e_l_impaginazione_una(builder_client, con_articolazioni, slot_pulito):
+    modello = _crea(builder_client, multiplo=True).json()
+    versione = _versione(builder_client, modello["id"], con_articolazioni=True).json()
+    # Una copia sta in poco piu' di una pagina: le due dell'anteprima ne
+    # occupano di piu', e la differenza si vede nel numero dei fogli.
+    lungo = _paragrafo("lungo", "\n".join(
+        f"Attivita' {numero} prevista per la tematica {{{{articolazioni.codice}}}}." for numero in range(60)
+    ), ordine=2)
+    salvate = _sezioni_ripetute(builder_client, modello["id"], versione["id"], ripetuta=[*ARTICOLO_TEMATICA, lungo])
+    assert salvate.status_code == 200, salvate.text
+    base = f"/api/v1/builder/modelli/{modello['id']}/versioni/{versione['id']}"
+
+    anteprima = builder_client.post(f"{base}/anteprima", json={})
+    impaginazione = builder_client.post(f"{base}/impaginazione")
+
+    assert anteprima.status_code == 200, anteprima.text
+    testo = estrai_testo(anteprima.content)
+    assert "Codice sottobando (1)" in testo and "Codice sottobando (2)" in testo
+    assert impaginazione.status_code == 200, impaginazione.text
+    corpo = impaginazione.json()
+    pagine_anteprima = len(PdfReader(BytesIO(anteprima.content)).pages)
+    # L'editor mostra la sezione una volta: i fogli che disegna misurano una copia.
+    assert 2 <= corpo["pagine"] < pagine_anteprima
+    # E ogni pagina e' nominata come la conosce l'editor: sezione e id del blocco.
+    for inizio in corpo["inizi_pagina"]:
+        assert (inizio["sezione"], inizio["blocco"]) in {
+            ("premessa", "premessa"), ("tematica", "titolo"), ("tematica", "dettagli"),
+            ("tematica", "lungo"), ("chiusura", "fine"), (None, None),
+        }

@@ -381,7 +381,7 @@ def _sezioni_response(versione) -> SezioniResponse:
         # la regola di FR-005 sta nel backend, e questa ne e' la proiezione.
         modificabile=versione.stato == "BOZZA",
         sezioni=[
-            SezioneResponse(codice=s.codice, ordine=s.ordine, contenuto=s.contenuto or [])
+            SezioneResponse(codice=s.codice, ordine=s.ordine, contenuto=s.contenuto or [], ripeti_per=s.ripeti_per)
             for s in sorted(versione.sezioni, key=lambda s: (s.ordine, s.codice))
         ],
         documento=builder_service_repository.composizione_documentale(versione),

@@ -554,6 +554,18 @@ def _testo_valore(valore: object) -> str:
     return "" if valore is None else str(valore)
 
 
+def _valori_elemento(campo: str, elemento: object, nomi: set[str]) -> dict[str, str]:
+    """I valori di un elemento per i segnaposti `nomi`; un sotto-campo assente e' vuoto (014 FR-016d)."""
+    elemento = elemento if isinstance(elemento, dict) else {}
+    sotto = elemento.get("campi") if isinstance(elemento.get("campi"), dict) else {}
+    conosciuti = {
+        f"{campo}.codice": elemento.get("codice"),
+        f"{campo}.descrizione": elemento.get("descrizione"),
+        **{f"{campo}.campi.{codice}": valore for codice, valore in sotto.items()},
+    }
+    return {nome: _testo_valore(conosciuti.get(nome)) for nome in nomi if nome.startswith(f"{campo}.")}
+
+
 def _espandi_righe(
     righe: list[RigaTabella], dati: dict[str, object], valori: dict[str, str],
 ) -> list[RigaTabella]:
@@ -575,19 +587,92 @@ def _espandi_righe(
         elementi = dati.get(campo) or []
         nomi = {nome for cella in riga.celle for nome in segnaposti_nei_frammenti(cella.frammenti)}
         for elemento in elementi if isinstance(elementi, list) else []:
-            elemento = elemento if isinstance(elemento, dict) else {}
-            sotto = elemento.get("campi") if isinstance(elemento.get("campi"), dict) else {}
-            conosciuti = {
-                f"{campo}.codice": elemento.get("codice"),
-                f"{campo}.descrizione": elemento.get("descrizione"),
-                **{f"{campo}.campi.{codice}": valore for codice, valore in sotto.items()},
-            }
-            valori_elemento = {nome: _testo_valore(conosciuti.get(nome)) for nome in nomi}
+            valori_elemento = _valori_elemento(campo, elemento, nomi)
             rese.append(RigaTabella(celle=[
                 CellaTabella(frammenti=_sostituisci_nei_frammenti(cella.frammenti, valori_elemento))
                 for cella in riga.celle
             ]))
     return rese
+
+
+@dataclass(frozen=True)
+class DocumentoEspanso:
+    """I blocchi da rendere, con le sezioni ripetute gia' moltiplicate (014 FR-016i).
+
+    `blocchi` hanno un `ordine` progressivo nuovo; `origine` dice, per ognuno,
+    l'`ordine` del blocco da cui viene nel documento composto, cosi' che chi
+    conosce i blocchi per sezione e `id` (l'editor) li ritrovi. `inizi_sezione`
+    segna l'inizio di ogni sezione e di ogni copia di una sezione ripetuta:
+    li' la numerazione degli elenchi riparte.
+    """
+
+    blocchi: list[BloccoDocumento]
+    inizi_sezione: frozenset[int]
+    origine: dict[int, int]
+
+
+def _blocco_di_elemento(blocco: BloccoDocumento, campo: str, elemento: object) -> BloccoDocumento:
+    """La copia del blocco per un elemento, con i segnaposti dell'elemento gia' sostituiti."""
+    nomi = set(segnaposti_nei_frammenti(blocco.frammenti))
+    for voce in blocco.elementi:
+        nomi.update(segnaposti_nei_frammenti(voce.frammenti))
+    for riga in blocco.righe:
+        for cella in riga.celle:
+            nomi.update(segnaposti_nei_frammenti(cella.frammenti))
+    valori = _valori_elemento(campo, elemento, nomi)
+    return blocco.model_copy(update={
+        "frammenti": _sostituisci_nei_frammenti(blocco.frammenti, valori),
+        "elementi": [
+            voce.model_copy(update={"frammenti": _sostituisci_nei_frammenti(voce.frammenti, valori)})
+            for voce in blocco.elementi
+        ],
+        "righe": [
+            riga.model_copy(update={"celle": [
+                cella.model_copy(update={"frammenti": _sostituisci_nei_frammenti(cella.frammenti, valori)})
+                for cella in riga.celle
+            ]})
+            for riga in blocco.righe
+        ],
+        # Restano solo i segnaposti con un valore unico, che
+        # `sostituisci_placeholder` controlla e riempie come negli altri blocchi.
+        "placeholder_usati": [n for n in blocco.placeholder_usati if not n.startswith(f"{campo}.")],
+    })
+
+
+def espandi_sezioni(
+    sezioni: list[tuple[str, str | None, list[BloccoDocumento]]],
+    dati: dict[str, object],
+    *,
+    copie_massime: int | None = None,
+) -> DocumentoEspanso:
+    """Il documento con una copia di ogni sezione ripetuta per elemento (014 FR-016i).
+
+    Le copie escono nell'ordine degli elementi nei dati, una dopo l'altra, al
+    posto della sezione. Una sezione che non si ripete esce una volta, com'e'.
+    `copie_massime` limita le copie: l'impaginazione dell'editor, che mostra la
+    sezione una volta, misura una copia sola.
+    """
+    blocchi: list[BloccoDocumento] = []
+    inizi: set[int] = set()
+    origine: dict[int, int] = {}
+    for _codice, campo, sezione in sezioni:
+        if campo is None:
+            copie: list[object] = [None]
+        else:
+            elementi = dati.get(campo)
+            copie = list(elementi) if isinstance(elementi, list) else []
+            if copie_massime is not None:
+                copie = copie[:copie_massime]
+        for elemento in copie:
+            for indice, blocco in enumerate(sezione):
+                progressivo = len(blocchi)
+                if indice == 0:
+                    inizi.add(progressivo)
+                origine[progressivo] = blocco.ordine
+                if campo is not None:
+                    blocco = _blocco_di_elemento(blocco, campo, elemento)
+                blocchi.append(blocco.model_copy(update={"ordine": progressivo}))
+    return DocumentoEspanso(blocchi=blocchi, inizi_sezione=frozenset(inizi), origine=origine)
 
 
 def sostituisci_placeholder(

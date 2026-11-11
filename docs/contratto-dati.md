@@ -509,26 +509,41 @@ Il builder mostra i campi principali e, separato, un gruppo "Bando multiplo"
 per ogni campo ripetibile, intitolato con la sua `etichetta`. Un solo documento
 per richiesta, qualunque sia il numero di elementi.
 
-Gli elementi si impaginano con una **tabella**: il gestore scrive una riga e la
-marca "ripeti per ogni elemento"; nel PDF la riga esce una volta per elemento,
-nell'ordine dei dati. Le altre righe della tabella sono fisse (per esempio un
-totale). Nella riga ripetuta i segnaposti si riferiscono all'elemento:
+Gli elementi si impaginano in due modi, anche insieme nello stesso modello:
+
+- una **sezione ripetuta**: il gestore sceglie per la sezione "ripeti per ogni
+  elemento"; nel PDF la sezione intera (testo, elenchi, tabelle) esce una volta
+  per elemento, nell'ordine dei dati, al posto in cui sta nel documento. Serve
+  per esempio a scrivere un articolo per tematica;
+- una **riga di tabella ripetuta**: il gestore scrive una riga e la marca
+  "ripeti per ogni elemento"; nel PDF la riga esce una volta per elemento,
+  nell'ordine dei dati. Le altre righe della tabella sono fisse (per esempio un
+  totale).
+
+Nella sezione o nella riga ripetuta i segnaposti si riferiscono all'elemento:
 
 | Segnaposto | Valore |
 |---|---|
 | `{{articolazioni.codice}}` | `codice` dell'elemento |
 | `{{articolazioni.descrizione}}` | `descrizione` dell'elemento |
-| `{{articolazioni.campi.numero_posti}}` | il sotto-campo; se è facoltativo e manca, la cella resta vuota |
+| `{{articolazioni.campi.numero_posti}}` | il sotto-campo; se è facoltativo e manca, al suo posto non esce nulla |
 
 Regole controllate prima della pubblicazione:
 
-- i segnaposti di un elemento stanno solo nella riga ripetuta sul loro campo, e
-  in quella riga non vanno segnaposti del padre;
+- i segnaposti di un elemento stanno solo in una sezione o in una riga ripetuta
+  sul loro campo, e lì non vanno segnaposti del padre: uscirebbero uguali in
+  ogni copia, e vanno in una sezione o in una riga fissa;
+- in una sezione ripetuta non si mette una riga di tabella ripetuta;
 - `{{articolazioni}}` da solo non è un segnaposto: una lista non si stampa
   com'è;
-- un modello multiplo deve avere una riga ripetuta per ogni campo ripetibile;
+- un modello multiplo deve avere, per ogni campo ripetibile, almeno una sezione
+  ripetuta o una riga ripetuta;
 - nella stessa tabella una sola riga ripetuta per campo; in tabelle diverse si
   può, e il builder lo segnala come avviso.
+
+L'anteprima della bozza mostra due elementi d'esempio, così si vede la
+ripetizione; l'editor mostra la sezione ripetuta una volta, con il bordo a
+tratti, e misura i fogli su una copia.
 
 ## Esempi completi
 

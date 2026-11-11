@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-07
 
-**Status**: Implementata 2026-10-26 (chiarimenti 2026-10-07 e 2026-10-26)
+**Status**: Implementata e in test 2026-10-26 (chiarimenti 2026-10-07, 2026-10-26 e 2026-10-28: sezione ripetuta). Resta la review adev (T048), rinviata per decisione dell'utente.
 
 **Input**: User description: "Estendere la struttura nodo/foglia gia' condivisa
 con GEBAN per rappresentare un documento unico che puo' ricevere piu' insiemi di
@@ -62,7 +62,16 @@ Esempi JSON di questa spec: [contracts/](contracts/).
   i cui segnaposti si riferiscono all'elemento (es. codice e posti
   dell'articolazione); in generazione la riga si ripete una volta per ogni
   elemento, nell'ordine in cui arrivano nei dati. Il modello non conosce ne'
-  il numero ne' i codici degli elementi.
+  il numero ne' i codici degli elementi. *Ampliata il 2026-10-28: vedi la
+  sezione ripetuta qui sotto.*
+- Q (2026-10-28): Gli elementi si impaginano solo in tabella? → A: No.
+  Vincolarli a una tabella e' un limite per chi scrive il bando: spesso la
+  tematica e' un articolo di testo. Si aggiunge la **sezione ripetuta**
+  (FR-016i): il gestore marca una sezione "ripeti per ogni elemento" e la
+  sezione intera esce una volta per elemento. La riga di tabella ripetuta
+  resta, come alternativa. Nella sezione ripetuta stanno **solo** i campi
+  dell'elemento, come nella riga ripetuta; i campi del bando principale vanno
+  in una sezione fissa.
 - Q: Un modello creato da una foglia con un campo ripetibile lo usa sempre? →
   A: No. Il **modello multiplo** e' una scelta esplicita del gestore alla
   creazione, separata dal modello singolo, non un derivato (in GEMODO
@@ -311,10 +320,11 @@ percorso dell'elemento.
   `{{articolazioni.campi.<sotto-campo>}}`.
 - **FR-016a**: In generazione la riga ripetuta MUST produrre una riga per ogni
   elemento, nell'ordine dei dati, con i valori di quell'elemento.
-- **FR-016b**: Una riga ripetuta MUST NOT contenere segnaposti della procedura
-  principale ne' di un altro campo ripetibile, e un segnaposto di elemento
-  MUST NOT stare fuori da una riga ripetuta; la pubblicazione del modello e'
-  bloccata con l'indicazione del punto.
+- **FR-016b**: Una riga o una sezione ripetuta MUST NOT contenere segnaposti
+  della procedura principale ne' di un altro campo ripetibile, e un segnaposto
+  di elemento MUST NOT stare fuori da una riga o da una sezione ripetuta sul
+  suo campo; la pubblicazione del modello e' bloccata con l'indicazione del
+  punto.
 - **FR-016c**: Per un modello multiplo i campi ripetibili inclusi MUST essere
   trattati come obbligatori con almeno un elemento: lista vuota o assente
   produce `CAMPO_OBBLIGATORIO`, quindi la tabella non esce mai vuota. Un bando
@@ -339,6 +349,24 @@ percorso dell'elemento.
 - **FR-016f**: L'anteprima del builder MUST mostrare la riga ripetuta con
   almeno due elementi d'esempio, cosi' che il gestore veda l'effetto della
   ripetizione senza dati reali.
+- **FR-016i**: Sezione ripetuta (decisione 2026-10-28). Una sezione di un
+  modello multiplo MAY dichiarare il campo ripetibile su cui si ripete
+  (`ripeti_per`); in generazione la sezione intera MUST uscire una volta per
+  ogni elemento, nell'ordine dei dati, al posto in cui sta nel documento, con
+  i valori di quell'elemento. Regole:
+  - vale FR-016b: nella sezione ripetuta solo segnaposti dell'elemento;
+  - una riga di tabella ripetuta MUST NOT stare in una sezione ripetuta;
+  - una sezione ripetuta in un modello singolo, o su un campo che non e'
+    ripetibile, blocca il salvataggio;
+  - per FR-009d basta, per ogni campo ripetibile, una sezione ripetuta o una
+    riga ripetuta;
+  - la numerazione degli elenchi riparte a ogni copia;
+  - l'anteprima mostra due copie (FR-016f); l'editor mostra la sezione una
+    volta e ne misura i fogli su una copia;
+  - la ripetizione si copia con le sezioni (varianti, edizioni derivate,
+    multiplo dal singolo);
+  - una sezione ripetuta che non usa campi dell'elemento produce un avviso non
+    bloccante nel builder (copie identiche).
 
 #### Documentazione
 

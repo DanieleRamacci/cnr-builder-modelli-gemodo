@@ -472,6 +472,7 @@ def sostituisci_sezioni(db: Session, *, versione: ModelloDocumentoVersione, sezi
             codice=sezione["codice"],
             ordine=sezione["ordine"],
             contenuto=deepcopy(sezione["contenuto"]),
+            ripeti_per=sezione.get("ripeti_per"),
         ))
     db.flush()
 
@@ -496,6 +497,7 @@ def clona_sezioni(versione: ModelloDocumentoVersione) -> list[SezioneModello]:
         codice=sezione.codice,
         ordine=sezione.ordine,
         contenuto=deepcopy(sezione.contenuto),
+        ripeti_per=sezione.ripeti_per,
     ) for sezione in versione.sezioni]
 
 
@@ -562,6 +564,21 @@ def inizi_sezione(
     return frozenset(
         sezione[0].ordine for sezione in _blocchi_per_sezione(versione, sezioni) if sezione
     )
+
+
+def sezioni_per_resa(
+    versione: ModelloDocumentoVersione, sezioni: Sequence | None = None,
+) -> list[tuple[str, str | None, list[BloccoDocumento]]]:
+    """Per ogni sezione, il codice, il campo su cui si ripete e i blocchi (014 FR-016i).
+
+    I blocchi hanno la numerazione di `composizione_documentale`: chi espande
+    una sezione ripetuta sa cosi' da quale blocco del documento viene ogni copia.
+    """
+    ordinate = _sezioni_ordinate(versione, sezioni)
+    return [
+        (sezione.codice, getattr(sezione, "ripeti_per", None), blocchi)
+        for sezione, blocchi in zip(ordinate, _blocchi_per_sezione(versione, sezioni), strict=True)
+    ]
 
 
 def composizione_documentale(

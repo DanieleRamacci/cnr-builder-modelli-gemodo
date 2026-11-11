@@ -125,79 +125,111 @@ def _validate_righe(dove: str, blocco: BloccoDocumento, violazioni: list[str]) -
 
 
 def segnaposti_elemento(campo: str, sotto_campi: set[str]) -> set[str]:
-    """I segnaposti ammessi in una riga ripetuta su `campo` (014 FR-016)."""
+    """I segnaposti ammessi in una sezione o riga ripetuta su `campo` (014 FR-016, FR-016i)."""
     return {f"{campo}.codice", f"{campo}.descrizione", *(f"{campo}.campi.{s}" for s in sotto_campi)}
 
 
-def violazioni_righe_ripetute(
-    blocchi: list[BloccoDocumento],
+def violazioni_ripetizioni(
+    sezioni: list[tuple[str, str | None, list[BloccoDocumento]]],
     *,
     ripetibili: dict[str, set[str]],
     multiplo: bool,
     pubblicazione: bool = False,
 ) -> list[str]:
-    """Dove possono stare i segnaposti dei campi ripetibili (014 FR-016b, FR-016h, FR-009d).
+    """Dove possono stare i segnaposti dei campi ripetibili (014 FR-016b, FR-016h, FR-016i, FR-009d).
 
-    `ripetibili` mappa il codice di ogni campo ripetibile della versione ai
-    codici dei suoi sotto-campi. Il segnaposto di un elemento ha senso solo
-    dentro una riga che si ripete su quel campo: fuori, non si saprebbe di
-    quale elemento parla. Un segnaposto del padre dentro la riga ripetuta si
-    ripeterebbe uguale su ogni riga, ed e' quasi sempre un errore di
-    inserimento: va in una riga fissa.
+    `sezioni` sono le sezioni del documento: codice, campo su cui si ripete
+    (`None` se esce una volta) e blocchi. `ripetibili` mappa il
+    codice di ogni campo ripetibile della versione ai codici dei suoi
+    sotto-campi.
+
+    Il segnaposto di un elemento ha senso solo dove si ripete su quel campo:
+    una sezione ripetuta o una riga di tabella ripetuta. Fuori, non si saprebbe
+    di quale elemento parla. Un segnaposto del padre li' dentro si ripeterebbe
+    uguale a ogni elemento, ed e' quasi sempre un errore di inserimento: va in
+    una sezione o in una riga fissa. Una riga ripetuta dentro una sezione
+    ripetuta non si ammette: ripeterebbe ogni elemento dentro ogni elemento.
 
     `pubblicazione` aggiunge cio' che vale solo per un modello finito: un
     modello multiplo deve impaginare ogni suo campo ripetibile, ma durante la
-    stesura la tabella puo' non esserci ancora.
+    stesura la sezione o la tabella possono non esserci ancora.
     """
     violazioni: list[str] = []
     di_elemento = {nome: campo for campo, sotto in ripetibili.items() for nome in segnaposti_elemento(campo, sotto)}
     impaginati: set[str] = set()
 
-    def fuori_riga(dove: str, frammenti: list[FrammentoTesto]) -> None:
+    def fuori_ripetizione(dove: str, frammenti: list[FrammentoTesto]) -> None:
         for nome in segnaposti_nei_frammenti(frammenti):
             if nome in di_elemento:
                 violazioni.append(
                     f"{dove}: il segnaposto '{{{{{nome}}}}}' e' di un elemento di '{di_elemento[nome]}' "
-                    "e sta solo in una riga di tabella ripetuta su quel campo"
+                    "e sta solo in una sezione o in una riga di tabella ripetuta su quel campo"
                 )
 
-    for blocco in blocchi:
-        dove = f"blocco {blocco.id}"
-        fuori_riga(dove, blocco.frammenti)
-        for indice, elemento in enumerate(blocco.elementi):
-            fuori_riga(f"{dove}, elemento {indice}", elemento.frammenti)
-        ripetute_qui: dict[str, int] = {}
-        for numero, riga in enumerate(blocco.righe, start=1):
-            dove_riga = f"{dove}, riga {numero}"
-            if riga.ripeti_per is None:
-                for cella in riga.celle:
-                    fuori_riga(dove_riga, cella.frammenti)
-                continue
-            if not multiplo:
-                violazioni.append(f"{dove_riga}: un modello singolo non ha righe ripetute")
-                continue
-            if riga.ripeti_per not in ripetibili:
-                violazioni.append(f"{dove_riga}: '{riga.ripeti_per}' non e' un campo ripetibile del modello")
-                continue
-            ripetute_qui[riga.ripeti_per] = ripetute_qui.get(riga.ripeti_per, 0) + 1
-            impaginati.add(riga.ripeti_per)
-            ammessi = segnaposti_elemento(riga.ripeti_per, ripetibili[riga.ripeti_per])
-            for cella in riga.celle:
-                for nome in segnaposti_nei_frammenti(cella.frammenti):
-                    if nome not in ammessi:
-                        violazioni.append(
-                            f"{dove_riga}: il segnaposto '{{{{{nome}}}}}' non e' di un elemento di "
-                            f"'{riga.ripeti_per}'; in una riga ripetuta vanno solo i suoi"
-                        )
-        for campo, quante in ripetute_qui.items():
-            if quante > 1:
+    def solo_elemento(dove: str, frammenti: list[FrammentoTesto], campo: str, contenitore: str) -> None:
+        ammessi = segnaposti_elemento(campo, ripetibili[campo])
+        for nome in segnaposti_nei_frammenti(frammenti):
+            if nome not in ammessi:
                 violazioni.append(
-                    f"{dove}: {quante} righe ripetute su '{campo}' nella stessa tabella, ne e' ammessa una"
+                    f"{dove}: il segnaposto '{{{{{nome}}}}}' non e' di un elemento di "
+                    f"'{campo}'; in una {contenitore} vanno solo i suoi"
                 )
+
+    for codice_sezione, ripeti_sezione, blocchi in sezioni:
+        if ripeti_sezione is not None:
+            dove_sezione = f"sezione {codice_sezione}"
+            if not multiplo:
+                violazioni.append(f"{dove_sezione}: un modello singolo non ha sezioni ripetute")
+                continue
+            if ripeti_sezione not in ripetibili:
+                violazioni.append(f"{dove_sezione}: '{ripeti_sezione}' non e' un campo ripetibile del modello")
+                continue
+            impaginati.add(ripeti_sezione)
+            for blocco in blocchi:
+                dove = f"sezione {codice_sezione}, blocco {blocco.id}"
+                solo_elemento(dove, blocco.frammenti, ripeti_sezione, "sezione ripetuta")
+                for indice, elemento in enumerate(blocco.elementi):
+                    solo_elemento(f"{dove}, elemento {indice}", elemento.frammenti, ripeti_sezione, "sezione ripetuta")
+                for numero, riga in enumerate(blocco.righe, start=1):
+                    if riga.ripeti_per is not None:
+                        violazioni.append(
+                            f"{dove}, riga {numero}: una riga ripetuta non sta in una sezione ripetuta"
+                        )
+                        continue
+                    for cella in riga.celle:
+                        solo_elemento(f"{dove}, riga {numero}", cella.frammenti, ripeti_sezione, "sezione ripetuta")
+            continue
+        for blocco in blocchi:
+            dove = f"blocco {blocco.id}"
+            fuori_ripetizione(dove, blocco.frammenti)
+            for indice, elemento in enumerate(blocco.elementi):
+                fuori_ripetizione(f"{dove}, elemento {indice}", elemento.frammenti)
+            ripetute_qui: dict[str, int] = {}
+            for numero, riga in enumerate(blocco.righe, start=1):
+                dove_riga = f"{dove}, riga {numero}"
+                if riga.ripeti_per is None:
+                    for cella in riga.celle:
+                        fuori_ripetizione(dove_riga, cella.frammenti)
+                    continue
+                if not multiplo:
+                    violazioni.append(f"{dove_riga}: un modello singolo non ha righe ripetute")
+                    continue
+                if riga.ripeti_per not in ripetibili:
+                    violazioni.append(f"{dove_riga}: '{riga.ripeti_per}' non e' un campo ripetibile del modello")
+                    continue
+                ripetute_qui[riga.ripeti_per] = ripetute_qui.get(riga.ripeti_per, 0) + 1
+                impaginati.add(riga.ripeti_per)
+                for cella in riga.celle:
+                    solo_elemento(dove_riga, cella.frammenti, riga.ripeti_per, "riga ripetuta")
+            for campo, quante in ripetute_qui.items():
+                if quante > 1:
+                    violazioni.append(
+                        f"{dove}: {quante} righe ripetute su '{campo}' nella stessa tabella, ne e' ammessa una"
+                    )
     if multiplo and pubblicazione:
         for campo in sorted(set(ripetibili) - impaginati):
             violazioni.append(
-                f"il modello multiplo non ha una riga di tabella ripetuta per '{campo}': "
+                f"il modello multiplo non ha una sezione ne' una riga di tabella ripetuta per '{campo}': "
                 "senza, le articolazioni non comparirebbero nel documento"
             )
     return violazioni

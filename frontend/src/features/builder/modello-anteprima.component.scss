@@ -436,6 +436,10 @@
     min-width: 0;
   }
 
+  .si-ripete {
+    color: var(--td-primary-dark);
+  }
+
   strong {
     display: block;
     margin-bottom: 1px;
@@ -633,6 +637,33 @@
     font-size: 14px;
     color: var(--td-ink-900);
     text-transform: uppercase;
+  }
+
+  // 014 FR-016i: titolo della sezione e scelta della ripetizione sulla stessa riga.
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 2px 0 8px;
+
+    h3 {
+      margin: 0;
+    }
+  }
+
+  .ripeti-sezione {
+    width: auto;
+    max-width: 280px;
+    font-size: 12.5px;
+  }
+
+  // Una sezione ripetuta si riconosce senza leggere il menu: il bordo a
+  // tratti dice che nel PDF ne escono piu' copie.
+  &.ripetuta {
+    border-style: dashed;
+    border-left: 3px solid var(--td-primary);
   }
 
   .editor-text {

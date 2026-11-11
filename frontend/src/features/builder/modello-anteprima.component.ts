@@ -112,6 +112,8 @@ type SezioneDocumento = {
   codice: string;
   ordine: number;
   contenuto: BloccoDocumento[];
+  /** 014 FR-016i: il campo ripetibile per cui la sezione esce una volta per elemento. */
+  ripeti_per?: string | null;
 };
 type SezioniResponse = {
   modello_versione_id: string;
@@ -677,6 +679,11 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                 <span class="outline-copy">
                   <strong>{{ sezione.codice }}</strong>
                   <small>modificabile · {{ placeholderSezione(sezione).length }} segnaposto</small>
+                  @if (sezione.ripeti_per) {
+                    <small class="si-ripete" data-sezione-ripetuta>
+                      si ripete per ogni elemento di {{ etichettaRipetibile(sezione.ripeti_per) }}
+                    </small>
+                  }
                 </span>
               </button>
               @if (sezioni()?.modificabile) {
@@ -798,8 +805,38 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                     <article
                       class="section-editor"
                       [class.selected]="sezione.codice === sezioneAttiva()"
+                      [class.ripetuta]="!!sezione.ripeti_per"
                     >
-                      <h3>{{ sezione.codice }}</h3>
+                      <div class="section-head">
+                        <h3>{{ sezione.codice }}</h3>
+                        @if (multiplo() || sezione.ripeti_per) {
+                          <label
+                            class="visually-hidden"
+                            [attr.for]="'ripeti-sezione-' + sezione.codice"
+                          >
+                            Ripeti la sezione {{ sezione.codice }}
+                          </label>
+                          <select
+                            [id]="'ripeti-sezione-' + sezione.codice"
+                            class="form-select form-select-sm ripeti-sezione"
+                            [attr.data-ripeti-sezione]="sezione.codice"
+                            [disabled]="salvandoSezioni()"
+                            (change)="ripetiSezione(sezione.codice, $any($event.target).value)"
+                          >
+                            <!-- La scelta sta sull'opzione: le opzioni arrivano dopo il
+                                 select, e un [value] sul select le precederebbe. -->
+                            <option value="" [selected]="!sezione.ripeti_per">Sezione fissa</option>
+                            @for (gruppo of gruppiRipetibili(); track gruppo.codice) {
+                              <option
+                                [value]="gruppo.codice"
+                                [selected]="gruppo.codice === sezione.ripeti_per"
+                              >
+                                Ripeti per ogni elemento di {{ gruppo.etichetta }}
+                              </option>
+                            }
+                          </select>
+                        }
+                      </div>
                       <app-editor-sezione
                         [codice]="sezione.codice"
                         [blocchi]="sezione.contenuto"
@@ -1433,9 +1470,9 @@ export class ModelloAnteprimaComponent {
     return blocchi;
   });
   /**
-   * Dove stanno i segnaposti dei sottobandi (014 FR-016b, FR-016h, FR-009d):
-   * le stesse regole di `violazioni_righe_ripetute` nel backend, piu' gli
-   * avvisi che non bloccano.
+   * Dove stanno i segnaposti dei sottobandi (014 FR-016b, FR-016h, FR-016i, FR-009d):
+   * le stesse regole di `violazioni_ripetizioni` nel backend, piu' gli avvisi
+   * che non bloccano.
    */
   protected readonly analisiRighe = computed(() => {
     const blocchi: string[] = [];
@@ -1446,19 +1483,59 @@ export class ModelloAnteprimaComponent {
     const diElemento = new Map<string, string>();
     for (const [campo, voci] of gruppi) for (const voce of voci) diElemento.set(voce, campo);
     const tabellePerCampo = new Map<string, string[]>();
+    const sezioniRipetute = new Set<string>();
     const fuoriRiga = (dove: string, frammenti: { testo: string }[]) => {
       for (const nome of placeholderNeiFrammenti(frammenti)) {
         const campo = diElemento.get(nome);
         if (campo) {
           blocchi.push(
-            `${dove}: {{${nome}}} e' di un elemento di "${campo}" e va in una riga di tabella ripetuta.`,
+            `${dove}: {{${nome}}} e' di un elemento di "${campo}" e va in una sezione ripetuta o in una riga di tabella ripetuta.`,
           );
         }
       }
     };
     for (const sezione of this.sezioniLocali()) {
+      const dove = `Sezione "${sezione.codice}"`;
+      const ripetiPer = sezione.ripeti_per;
+      if (ripetiPer) {
+        const ammessi = gruppi.get(ripetiPer);
+        if (!this.multiplo() || !ammessi) {
+          blocchi.push(`${dove}: si ripete per "${ripetiPer}", che questo modello non ha.`);
+          continue;
+        }
+        sezioniRipetute.add(ripetiPer);
+        let usati = 0;
+        const soloElemento = (doveQui: string, frammenti: { testo: string }[]) => {
+          for (const nome of placeholderNeiFrammenti(frammenti)) {
+            if (ammessi.has(nome)) {
+              usati += 1;
+            } else {
+              blocchi.push(
+                `${doveQui}: {{${nome}}} non e' di un elemento di "${ripetiPer}"; mettilo in una sezione fissa.`,
+              );
+            }
+          }
+        };
+        for (const blocco of sezione.contenuto) {
+          soloElemento(dove, blocco.frammenti);
+          for (const elemento of blocco.elementi ?? []) soloElemento(dove, elemento.frammenti);
+          (blocco.righe ?? []).forEach((riga, indice) => {
+            const doveRiga = `${dove}, tabella, riga ${indice + 1}`;
+            if (riga.ripeti_per) {
+              blocchi.push(`${doveRiga}: una riga ripetuta non sta in una sezione ripetuta.`);
+              return;
+            }
+            for (const cella of riga.celle) soloElemento(doveRiga, cella.frammenti);
+          });
+        }
+        if (!usati) {
+          avvisi.push(
+            `${dove} si ripete per "${this.etichettaRipetibile(ripetiPer)}" ma non ne usa nessun campo: le copie sarebbero identiche.`,
+          );
+        }
+        continue;
+      }
       for (const blocco of sezione.contenuto) {
-        const dove = `Sezione "${sezione.codice}"`;
         fuoriRiga(dove, blocco.frammenti);
         for (const elemento of blocco.elementi ?? []) fuoriRiga(dove, elemento.frammenti);
         const ripetuteQui = new Map<string, number>();
@@ -1508,9 +1585,9 @@ export class ModelloAnteprimaComponent {
     }
     if (this.multiplo()) {
       for (const gruppo of this.gruppiRipetibili()) {
-        if (!tabellePerCampo.has(gruppo.codice)) {
+        if (!tabellePerCampo.has(gruppo.codice) && !sezioniRipetute.has(gruppo.codice)) {
           blocchi.push(
-            `Il bando multiplo non ha una tabella con la riga ripetuta per "${gruppo.etichetta}": senza, le ${gruppo.etichetta.toLowerCase()} non comparirebbero nel documento.`,
+            `Il bando multiplo non ha una sezione ripetuta né una tabella con la riga ripetuta per "${gruppo.etichetta}": senza, le ${gruppo.etichetta.toLowerCase()} non comparirebbero nel documento.`,
           );
         }
       }
@@ -2078,6 +2155,21 @@ export class ModelloAnteprimaComponent {
     this.editorAttivo()?.esegui(comandoRipetiRiga(campo || null));
   }
 
+  /** La sezione esce una volta per ogni elemento del campo, o una volta sola (014 FR-016i). */
+  protected ripetiSezione(codice: string, campo: string): void {
+    this.ricorda();
+    this.documentoModificato.set(true);
+    this.sezioniLocali.update((sezioni) =>
+      sezioni.map((sezione) =>
+        sezione.codice === codice ? { ...sezione, ripeti_per: campo || null } : sezione,
+      ),
+    );
+  }
+
+  protected etichettaRipetibile(codice: string): string {
+    return this.gruppiRipetibili().find((gruppo) => gruppo.codice === codice)?.etichetta ?? codice;
+  }
+
   /** Il bando multiplo della stessa categorizzazione, dal testo di questo (014 FR-009e). */
   protected creaMultiplo(): void {
     if (this.salvando()) return;
@@ -2461,6 +2553,8 @@ export class ModelloAnteprimaComponent {
     return {
       codice: sezione.codice,
       ordine: sezione.ordine,
+      // Solo se c'e': una sezione fissa si salva come prima della 014.
+      ...(sezione.ripeti_per ? { ripeti_per: sezione.ripeti_per } : {}),
       contenuto: sezione.contenuto.map((blocco) => ({
         ...blocco,
         // Il servizio rimanda gli attributi falsi per esteso: qui si tiene la

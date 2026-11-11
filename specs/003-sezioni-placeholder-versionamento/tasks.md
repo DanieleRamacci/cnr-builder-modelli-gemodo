@@ -217,7 +217,10 @@ campi della versione non supera la validazione, e la versione non si pubblica.
       delle violazioni su tre segnaposti in due sezioni, pubblicazione bloccata
       su una versione composta aggirando l'API, e caso normale che si pubblica
       senza ostacoli.
-- [ ] T014 [US2] Campi complessi (FR-007): decidere se lo schema di sotto-campi
+- [x] T014 [US2] *Chiuso 2026-10-26 dalla spec `014`: il caso reale e' arrivato
+      (bandi con piu' tematiche) e i sotto-campi sono il campo ripetibile del
+      contratto 0.8.0, impaginato con una riga di tabella ripetuta.*
+      Campi complessi (FR-007): decidere se lo schema di sotto-campi
       serve gia' ora. L'albero GEBAN reale osservato il 2026-09-22 non espone
       alcun campo complesso (65 foglie, nessuna chiave extra), quindi questo
       task **resta aperto senza urgenza**: non inventare la struttura prima di

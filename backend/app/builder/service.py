@@ -49,12 +49,12 @@ from app.discovery.schemas import CatalogoDiscovery
 from app.quality.document_model import (
     segnaposti_elemento,
     validate_document_model,
-    violazioni_righe_ripetute,
+    violazioni_ripetizioni,
     violazioni_struttura_blocchi,
 )
 from app.quality.errors import ContrattoNonValidoError
 # Solo il renderer, mai lo storage: l'anteprima non e' una generazione (012 FR-010).
-from app.generazione.renderer import InizioPagina, render_documento, sostituisci_placeholder
+from app.generazione.renderer import InizioPagina, espandi_sezioni, render_documento, sostituisci_placeholder
 
 TRANSIZIONI_VALIDE: dict[str, set[str]] = {
     "BOZZA": {"IN_REVISIONE"},
@@ -221,7 +221,7 @@ def _identita_modello(
 
 
 def _differenze_sezioni(
-    prima: dict[str, tuple[int, list]], dopo: dict[str, tuple[int, list]],
+    prima: dict[str, tuple[int, object]], dopo: dict[str, tuple[int, object]],
 ) -> dict[str, object]:
     """Cosa ha cambiato un salvataggio del documento, sezione per sezione.
 
@@ -1108,8 +1108,8 @@ class BuilderService:
             )
         except ContrattoNonValidoError as errore:
             violazioni.extend(errore.violazioni)
-        violazioni.extend(violazioni_righe_ripetute(
-            documento.blocchi,
+        violazioni.extend(violazioni_ripetizioni(
+            builder_repository.sezioni_per_resa(versione),
             ripetibili=_ripetibili_della_versione(versione),
             multiplo=versione.modello.multiplo,
             pubblicazione=pubblicazione,
@@ -1192,13 +1192,14 @@ class BuilderService:
         """
         versione = self._versione_per_anteprima(principal, modello_id, versione_id)
         inizi: list[InizioPagina] = []
-        self._rendi_bozza(versione, {}, inizi_pagina=inizi, sezioni=sezioni)
+        origine: dict[int, int] = {}
+        self._rendi_bozza(versione, {}, inizi_pagina=inizi, sezioni=sezioni, origine=origine)
         blocchi = builder_repository.sezione_e_blocco(versione, sezioni)
         return len(inizi) + 1, [
             {
                 "pagina": inizio.pagina,
-                "sezione": blocchi[inizio.ordine][0] if inizio.ordine is not None else None,
-                "blocco": blocchi[inizio.ordine][1] if inizio.ordine is not None else None,
+                "sezione": blocchi[origine[inizio.ordine]][0] if inizio.ordine is not None else None,
+                "blocco": blocchi[origine[inizio.ordine]][1] if inizio.ordine is not None else None,
                 "voce": inizio.voce,
                 "riga": inizio.riga,
                 "spazio_libero_mm": round(inizio.libero, 2),
@@ -1214,7 +1215,13 @@ class BuilderService:
         valori: dict[str, str],
         inizi_pagina: list[InizioPagina] | None = None,
         sezioni: list | None = None,
+        origine: dict[int, int] | None = None,
     ) -> bytes:
+        """Il PDF della bozza; se si passa `origine`, la si riempie come in `DocumentoEspanso`.
+
+        Con `origine` si sta misurando l'impaginazione per l'editor, che mostra
+        una sezione ripetuta una volta: se ne rende allora una copia sola.
+        """
         if versione.stato != "BOZZA":
             raise BuilderDomainError(
                 ErrorCode.MODELLO_VERSIONE_NON_MODIFICABILE,
@@ -1242,8 +1249,8 @@ class BuilderService:
             nome: valori.get(nome) or f"\u00ab{etichette.get(nome, nome)}\u00bb"
             for nome in documento.placeholder_usati
         }
-        # 014 FR-016f: una riga ripetuta si vede ripetersi solo con piu' di un
-        # elemento. Due bastano, e i numeri dicono quale e' quale.
+        # 014 FR-016f: una riga o una sezione ripetuta si vede ripetersi solo
+        # con piu' di un elemento. Due bastano, e i numeri dicono quale e' quale.
         for campo in catalog_repository.list_required_fields(self.db, versione.id):
             if campo.sotto_campi:
                 dati[campo.codice] = [
@@ -1257,11 +1264,17 @@ class BuilderService:
                     }
                     for numero in (1, 2)
                 ]
+        espanso = espandi_sezioni(
+            builder_repository.sezioni_per_resa(versione, sezioni), dati,
+            copie_massime=1 if origine is not None else None,
+        )
+        if origine is not None:
+            origine.update(espanso.origine)
         modello = versione.modello
         return render_documento(
             titolo=f"{modello.tipo_documento.nome} - {modello.nome}",
-            blocchi=sostituisci_placeholder(documento.blocchi, dati),
-            inizi_sezione=builder_repository.inizi_sezione(versione, sezioni),
+            blocchi=sostituisci_placeholder(espanso.blocchi, dati),
+            inizi_sezione=espanso.inizi_sezione,
             anteprima=True,
             cornice=builder_repository.cornice_del_tipo(versione),
             logo=builder_repository.logo_del_tipo(versione),
@@ -1310,12 +1323,16 @@ class BuilderService:
                 f"La versione e' in stato {versione.stato}: le sezioni si modificano solo in BOZZA",
                 status_code=409,
             )
-        prima = {sezione.codice: (sezione.ordine, sezione.contenuto) for sezione in versione.sezioni}
+        # La ripetizione fa parte di cio' che la sezione e': cambiarla e' una modifica.
+        prima = {
+            sezione.codice: (sezione.ordine, (sezione.contenuto, sezione.ripeti_per))
+            for sezione in versione.sezioni
+        }
         builder_repository.sostituisci_sezioni(
             self.db,
             versione=versione,
             sezioni=[
-                {"codice": s.codice, "ordine": s.ordine,
+                {"codice": s.codice, "ordine": s.ordine, "ripeti_per": s.ripeti_per,
                  "contenuto": [b.model_dump(mode="json") for b in s.contenuto]}
                 for s in sezioni
             ],
@@ -1331,7 +1348,8 @@ class BuilderService:
             modello_versione_id=versione.id,
             payload_minimo=_differenze_sezioni(
                 prima,
-                {s.codice: (s.ordine, [b.model_dump(mode="json") for b in s.contenuto]) for s in sezioni},
+                {s.codice: (s.ordine, ([b.model_dump(mode="json") for b in s.contenuto], s.ripeti_per))
+                 for s in sezioni},
             ),
         )
         self.db.commit()

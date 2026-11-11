@@ -205,6 +205,9 @@ class SezioneModello(Base):
     codice: Mapped[str] = mapped_column(String(128), nullable=False)
     ordine: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     contenuto: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    # 014 FR-016i: il campo ripetibile per cui la sezione esce una volta per
+    # elemento. `None` e' la sezione che esce una volta.
+    ripeti_per: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
