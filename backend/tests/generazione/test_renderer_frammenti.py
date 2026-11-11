@@ -145,3 +145,46 @@ def test_t049_un_collegamento_e_cliccabile_e_il_suo_testo_resta_leggibile():
     # Stampato, il collegamento e' il suo testo: nulla si perde.
     assert ("Le domande si presentano sul portale www.inpa.gov.it o alla PEC "
             "protocollo@pec.cnr.it.") in estrai_testo(pdf)
+
+
+def test_i_codici_html_dei_valori_ricevuti_diventano_caratteri_nel_pdf():
+    """Segnalato in test il 2026-11-11 (bozza-bando-2026-TI-4).
+
+    L'editor di GEBAN salva gli spazi del testo normale come `&nbsp;`: il PDF
+    stampava "CTER&nbsp;-&nbsp;con&nbsp;qualifiche&nbsp;speciali".
+    """
+    blocchi = sostituisci_placeholder([blocco(
+        frammenti=[{"testo": "Descrizione: {{descrizione}}. Requisiti: {{requisiti}}. Ente: {{ente}}."}],
+        placeholder_usati=["descrizione", "requisiti", "ente"],
+    )], {
+        "descrizione": "CTER&nbsp;-&nbsp;con&nbsp;qualifiche&nbsp;speciali",
+        "requisiti": "Requisito:&nbsp;brave&nbsp;persone",
+        "ente": "Ricerca &amp; sviluppo, citt&agrave; di Portici &#8211; l&#8217;ufficio",
+    })
+    testo = estrai_testo(rendi(*blocchi))
+    assert "Descrizione: CTER - con qualifiche speciali." in testo
+    assert "Requisiti: Requisito: brave persone." in testo
+    assert "Ente: Ricerca & sviluppo, città di Portici – l’ufficio." in testo
+    assert "&" + "nbsp;" not in testo
+
+
+def test_un_valore_con_gli_spazi_codificati_va_a_capo_come_uno_con_spazi_normali():
+    """`&nbsp;` e' lo spazio indivisibile: tenuto tale, un valore lungo non andrebbe mai a capo."""
+    parole = " ".join(["qualifiche speciali"] * 30)
+    codificato = parole.replace(" ", "&nbsp;")
+    pdf_normale = rendi(*sostituisci_placeholder(
+        [blocco(frammenti=[{"testo": "{{v}}"}], placeholder_usati=["v"])], {"v": parole}))
+    pdf_codificato = rendi(*sostituisci_placeholder(
+        [blocco(frammenti=[{"testo": "{{v}}"}], placeholder_usati=["v"])], {"v": codificato}))
+    assert estrai_testo(pdf_codificato) == estrai_testo(pdf_normale)
+
+
+def test_i_codici_html_si_traducono_anche_negli_elementi_di_un_campo_ripetibile():
+    [tabella] = sostituisci_placeholder([blocco(
+        tipo="TABELLA",
+        colonne=["Tematica"],
+        righe=[{"ripeti_per": "articolazioni", "celle": [
+            {"frammenti": [{"testo": "{{articolazioni.descrizione}}"}]},
+        ]}],
+    )], {"articolazioni": [{"codice": "T1", "descrizione": "Tematica&nbsp;uno &amp; due", "campi": {}}]})
+    assert tabella.righe[0].celle[0].frammenti[0].testo == "Tematica uno & due"

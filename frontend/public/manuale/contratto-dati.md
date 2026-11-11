@@ -382,6 +382,12 @@ di inviare. La validazione di GEMODO controlla presenza, tipo e campi non
 ammessi; per i campi ripetibili controlla anche ogni elemento (vedi
 [Validazione degli elementi](#validazione-degli-elementi)).
 
+I valori di testo si inviano come testo semplice. Se arrivano con i codici
+HTML di un editor web (`&nbsp;`, `&amp;`, `&agrave;`, `&#8217;`), la
+generazione li traduce nei caratteri corrispondenti prima di scriverli nel
+PDF; `&nbsp;` diventa uno spazio normale, così un valore lungo va a capo.
+I tag HTML (`<p>`, `<b>`) non vengono interpretati: escono come testo.
+
 ## Campi ripetibili (0.8.0)
 
 *Attiva dalla 0.8.0 (spec `014`).*

@@ -16,6 +16,7 @@ document official.
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -551,7 +552,17 @@ def _sostituisci_nei_frammenti(
 
 
 def _testo_valore(valore: object) -> str:
-    return "" if valore is None else str(valore)
+    """Il valore ricevuto come testo da stampare, con i codici HTML tradotti.
+
+    Chi manda i dati puo' salvare i campi con un editor web che scrive gli
+    spazi come `&nbsp;` e i simboli come `&amp;`, `&agrave;`, `&#8217;`:
+    stampati cosi' com'erano finivano nel PDF come codici. Lo spazio
+    indivisibile diventa uno spazio normale: l'editor lo mette al posto di
+    ogni spazio, e tenerlo impedirebbe di andare a capo dentro il valore.
+    """
+    if valore is None:
+        return ""
+    return html.unescape(str(valore)).replace("\u00a0", " ")
 
 
 def _valori_elemento(campo: str, elemento: object, nomi: set[str]) -> dict[str, str]:
@@ -702,7 +713,7 @@ def sostituisci_placeholder(
             if nome not in dati or dati[nome] is None:
                 mancanti.add(nome)
                 continue
-            valori[nome] = str(dati[nome])
+            valori[nome] = _testo_valore(dati[nome])
         resi.append(blocco.model_copy(update={
             "frammenti": _sostituisci_nei_frammenti(blocco.frammenti, valori),
             "elementi": [
@@ -766,6 +777,6 @@ def render_pdf(
         pdf.set_font(_FONT, "B", 11)
         pdf.write(7, f"{etichetta}: ")
         pdf.set_font(_FONT, "", 11)
-        pdf.write(7, str(valore))
+        pdf.write(7, _testo_valore(valore))
         pdf.ln(9)
     return bytes(pdf.output())
