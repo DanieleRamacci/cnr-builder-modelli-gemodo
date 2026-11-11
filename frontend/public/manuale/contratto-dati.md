@@ -374,6 +374,7 @@ Regole applicate contro la copia dei campi salvata nella versione:
 | Chiave in `dati` non prevista dalla versione | `CAMPO_NON_AMMESSO` |
 | Campo obbligatorio assente o `null` | `CAMPO_OBBLIGATORIO` |
 | Valore del tipo sbagliato (`date` deve essere una data ISO 8601, `number` non accetta booleani) | `TIPO_NON_VALIDO` |
+| Valore di testo con caratteri che il PDF non sa stampare, caratteri di controllo o tag HTML | `CARATTERE_NON_AMMESSO` |
 
 Ogni errore indica il `campo` interessato. I vincoli in `validazione` (per
 esempio `minLength`) sono pubblicati nello schema JSON di
@@ -386,7 +387,18 @@ I valori di testo si inviano come testo semplice. Se arrivano con i codici
 HTML di un editor web (`&nbsp;`, `&amp;`, `&agrave;`, `&#8217;`), la
 generazione li traduce nei caratteri corrispondenti prima di scriverli nel
 PDF; `&nbsp;` diventa uno spazio normale, così un valore lungo va a capo.
-I tag HTML (`<p>`, `<b>`) non vengono interpretati: escono come testo.
+Dopo la traduzione, `CARATTERE_NON_AMMESSO` segnala, con il campo e i
+caratteri (es. `'α' (U+03B1)`):
+
+- i caratteri che il font del PDF (Titillium Web) non ha, per esempio lettere
+  greche, simboli matematici come `≥`, `✓`, emoji: nel PDF sparirebbero;
+- i caratteri di controllo, tranne a capo e tabulazione (che si stampa come spazio);
+- i tag HTML (`<p>`, `<br>`), che non vengono interpretati.
+
+Lettere accentate, `€`, `§`, `«»`, virgolette e trattini tipografici sono
+ammessi. Il controllo vale anche per codice, descrizione e sotto-campi di ogni
+elemento di un campo ripetibile. `genera` con un valore così non produce il PDF
+e restituisce `DATI_NON_VALIDI` con lo stesso errore.
 
 ## Campi ripetibili (0.8.0)
 

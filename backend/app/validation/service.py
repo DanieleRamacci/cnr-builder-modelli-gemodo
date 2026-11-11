@@ -13,6 +13,7 @@ from app.catalog.models import ModelloCampoRichiesto
 from app.common.errors import ErrorCode, PayloadValidationDomainError
 from app.common.security import PrincipalGEMODO, ROLE_DOCUMENTI_GENERATORE, verifica_permesso_contesto
 from app.db.session import get_db
+from app.generazione.caratteri import problemi_del_testo
 from app.validation.schemas import ErroreValidazione, ValidazioneRequest, ValidazioneResponse
 
 
@@ -66,6 +67,8 @@ class PayloadValidationService:
                     )
                 )
                 continue
+            if value_present:
+                errors.extend(_errori_caratteri(field.codice, request.dati[field.codice]))
             if field.sotto_campi is not None:
                 elementi = request.dati.get(field.codice) or []
                 if field.obbligatorio and not elementi:
@@ -130,6 +133,9 @@ def _errori_elementi(
                 campo=f"{dove}.{chiave}", codice=ErrorCode.CAMPO_NON_AMMESSO,
                 messaggio="Un elemento ha solo codice, descrizione e campi",
             ))
+        for chiave in ("codice", "descrizione"):
+            if isinstance(elemento.get(chiave), str):
+                errori.extend(_errori_caratteri(f"{dove}.{chiave}", elemento[chiave]))
         descrizione = elemento.get("descrizione")
         if not isinstance(descrizione, str) or not descrizione.strip():
             errori.append(ErroreValidazione(
@@ -160,7 +166,24 @@ def _errori_elementi(
                     campo=f"{dove}.campi.{sotto['codice']}", codice=ErrorCode.TIPO_NON_VALIDO,
                     messaggio=f"Tipo non valido per il sotto-campo {sotto['codice']}",
                 ))
+            elif presente:
+                errori.extend(_errori_caratteri(f"{dove}.campi.{sotto['codice']}", valori[sotto["codice"]]))
     return errori
+
+
+def _errori_caratteri(campo: str, valore: Any) -> list[ErroreValidazione]:
+    """Un valore di testo che il PDF non stamperebbe com'e' arrivato (016 FR-007).
+
+    Si guarda dopo aver tradotto i codici HTML, come fa la generazione: `&nbsp;`
+    e `&agrave;` sono ammessi, una lettera che il font non ha no, perche'
+    sparirebbe dal documento senza avviso.
+    """
+    if not isinstance(valore, str):
+        return []
+    return [
+        ErroreValidazione(campo=campo, codice=ErrorCode.CARATTERE_NON_AMMESSO, messaggio=f"Il valore di {campo} {problema}")
+        for problema in problemi_del_testo(valore)
+    ]
 
 
 def _matches_type(value: Any, tipo_dato: str) -> bool:

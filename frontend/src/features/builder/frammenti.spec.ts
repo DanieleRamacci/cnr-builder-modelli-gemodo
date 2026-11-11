@@ -1,5 +1,6 @@
 import {
   convertiAppunti,
+  difettiEtichette,
   normalizzaFrammenti,
   normalizzaIndirizzo,
   placeholderNeiFrammenti,
@@ -218,5 +219,46 @@ describe('frammenti: collegamenti (012 T050, FR-014)', () => {
     expect(normalizzaIndirizzo('javascript:alert(1)')).toBeNull();
     expect(normalizzaIndirizzo('file:///etc/passwd')).toBeNull();
     expect(normalizzaIndirizzo('cnr punto it')).toBeNull();
+  });
+});
+
+describe('etichette fra doppie graffe (016 FR-004)', () => {
+  const motivi = (pezzi: string[], ammessi: ReadonlySet<string> | null = null) =>
+    difettiEtichette(pezzi, ammessi).map((d) => [d.scritto, d.motivo]);
+
+  it('stesse regole del backend (difetti_etichette)', () => {
+    expect(motivi(['ok {{sede}} e {{ sede }}'])).toEqual([]);
+    expect(motivi(['{{sede lavoro}}'])).toEqual([
+      ['{{sede lavoro}}', "il nome non puo' contenere spazi"],
+    ]);
+    expect(motivi(['{{}}'])).toEqual([['{{}}', 'etichetta vuota']]);
+    expect(motivi(['{{sedè}}'])).toEqual([['{{sedè}}', 'caratteri non ammessi nel nome: è']]);
+    expect(motivi(['Sede: {{codice_bando e basta.'])).toEqual([
+      ['{{codice_bando', 'graffe aperte e mai chiuse'],
+    ]);
+    expect(motivi(['Sede: codice_bando}} e basta.'])).toEqual([
+      ['codice_bando}}', 'graffe chiuse senza apertura'],
+    ]);
+    expect(motivi(['{{a {{b}}'])).toEqual([['{{a', 'graffe aperte e mai chiuse']]);
+  });
+
+  it('un etichetta spezzata da un cambio di formattazione e un difetto', () => {
+    expect(motivi(['Bando {{codice_', 'bando}}.'])).toEqual([
+      [
+        '{{codice_bando}}',
+        'spezzata da un cambio di formattazione: va riscritta tutta con lo stesso stile',
+      ],
+    ]);
+  });
+
+  it('con gli ammessi, un nome ben scritto ma assente e in difetto', () => {
+    expect(motivi(['{{codice_bando}} {{inventato}}'], new Set(['codice_bando']))).toEqual([
+      ['{{inventato}}', 'campo non presente nella versione'],
+    ]);
+  });
+
+  it('le posizioni sono quelle nel testo concatenato', () => {
+    const [difetto] = difettiEtichette(['Sede: ', '{{sede lavoro}}']);
+    expect([difetto.da, difetto.a]).toEqual([6, 21]);
   });
 });

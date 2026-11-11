@@ -211,3 +211,12 @@ app-editor-sezione {
     vertical-align: top;
   }
 }
+
+// 016 FR-005: un'etichetta fra doppie graffe scritta male o non ammessa.
+.testo-sezione .etichetta-errata {
+  color: #a4161a;
+  background: #fdecea;
+  text-decoration: underline wavy #d1242f;
+  text-decoration-skip-ink: none;
+  cursor: help;
+}

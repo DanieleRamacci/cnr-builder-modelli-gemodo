@@ -15,7 +15,12 @@ from urllib.parse import urlsplit
 
 from app.quality.errors import ContrattoNonValidoError
 from app.quality.manifest_loader import load_yaml
-from app.documentale.schemas import CornicePagina, FrammentoTesto, segnaposti_nei_frammenti
+from app.documentale.schemas import (
+    CornicePagina,
+    FrammentoTesto,
+    difetti_etichette,
+    segnaposti_nei_frammenti,
+)
 from app.quality.schemas import BloccoDocumento, ModelloDocumentaleControllato, PosizionamentoBlocco, TipoBloccoDocumento
 
 # Compatible positions per block type (data-model.md: "il posizionamento deve essere
@@ -232,6 +237,28 @@ def violazioni_ripetizioni(
                 f"il modello multiplo non ha una sezione ne' una riga di tabella ripetuta per '{campo}': "
                 "senza, le articolazioni non comparirebbero nel documento"
             )
+    return violazioni
+
+
+def violazioni_etichette(sezioni: list[tuple[str, str | None, list[BloccoDocumento]]]) -> list[str]:
+    """Le etichette scritte male, sezione per sezione (016 FR-004, FR-006).
+
+    Ogni paragrafo, voce di elenco e cella si legge da solo: un'etichetta non
+    puo' cominciare in un capoverso e finire nel successivo.
+    """
+    violazioni: list[str] = []
+    for codice, _ripeti_per, blocchi in sezioni:
+        for blocco in blocchi:
+            testi = [
+                blocco.frammenti,
+                *(voce.frammenti for voce in blocco.elementi),
+                *(cella.frammenti for riga in blocco.righe for cella in riga.celle),
+            ]
+            for frammenti in testi:
+                for scritto, motivo in difetti_etichette(frammenti):
+                    violazioni.append(
+                        f'Sezione "{codice}": {scritto} non e\' un\'etichetta valida: {motivo}'
+                    )
     return violazioni
 
 

@@ -49,6 +49,7 @@ from app.discovery.schemas import CatalogoDiscovery
 from app.quality.document_model import (
     segnaposti_elemento,
     validate_document_model,
+    violazioni_etichette,
     violazioni_ripetizioni,
     violazioni_struttura_blocchi,
 )
@@ -1100,7 +1101,9 @@ class BuilderService:
                 status_code=422,
                 dettagli=[{"violazione": violazione} for violazione in struttura],
             )
-        violazioni: list[str] = []
+        # 016 FR-006: un'etichetta scritta male e' un segnaposto che il PDF
+        # stamperebbe con le graffe, come uno che non esiste.
+        violazioni: list[str] = violazioni_etichette(builder_repository.sezioni_per_resa(versione))
         try:
             validate_document_model(
                 documento,

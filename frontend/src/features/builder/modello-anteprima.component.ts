@@ -33,6 +33,7 @@ import type { ApiError } from '../../shared/api-error';
 import type { components } from '../../shared/api-types/builder-modelli';
 import { Subject, debounceTime, forkJoin, of, switchMap, catchError } from 'rxjs';
 import {
+  difettiEtichette,
   normalizzaFrammenti,
   normalizzaIndirizzo,
   placeholderNeiFrammenti,
@@ -841,6 +842,7 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                         [codice]="sezione.codice"
                         [blocchi]="sezione.contenuto"
                         [campi]="vociCampi()"
+                        [ammessi]="corrente() ? placeholderAmmessi() : null"
                         (modificato)="aggiornaSezione(sezione.codice, $event)"
                         (attivato)="sezioneAttiva.set(sezione.codice)"
                         (uscito)="autosalva($event)"
@@ -1463,6 +1465,21 @@ export class ModelloAnteprimaComponent {
           blocchi.push(
             `Il segnaposto {{${placeholder}}} della sezione "${sezione.codice}" non esiste fra i campi della versione.`,
           );
+        }
+      }
+      // 016 FR-004: le stesse etichette scritte male che il backend rifiuta.
+      for (const blocco of sezione.contenuto) {
+        const testi = [
+          blocco.frammenti,
+          ...(blocco.elementi ?? []).map((elemento) => elemento.frammenti),
+          ...(blocco.righe ?? []).flatMap((riga) => riga.celle.map((cella) => cella.frammenti)),
+        ];
+        for (const frammenti of testi) {
+          for (const difetto of difettiEtichette(frammenti.map((frammento) => frammento.testo))) {
+            blocchi.push(
+              `Sezione "${sezione.codice}": ${difetto.scritto} non e' un'etichetta valida: ${difetto.motivo}.`,
+            );
+          }
         }
       }
     }

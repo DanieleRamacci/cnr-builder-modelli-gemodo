@@ -2072,6 +2072,39 @@ describe('2b ridotta: anteprima modello', () => {
     verifica(http);
   });
 
+  it('016: lists malformed labels and underlines them in red in the editor', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglio);
+    flushSections(http, {
+      ...sezioniResponse,
+      sezioni: [
+        {
+          ...sezioniResponse.sezioni[0],
+          contenuto: [
+            {
+              ...sezioniResponse.sezioni[0].contenuto[0],
+              frammenti: [{ testo: 'Sede: {{sede lavoro}} e {{codice_bando' }],
+              placeholder_usati: [],
+            },
+          ],
+        },
+      ],
+    });
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    const readiness = root.querySelector('[data-readiness]')!.textContent!;
+    expect(readiness).toContain(
+      "{{sede lavoro}} non e' un'etichetta valida: il nome non puo' contenere spazi",
+    );
+    expect(readiness).toContain(
+      "{{codice_bando non e' un'etichetta valida: graffe aperte e mai chiuse",
+    );
+    const rosse = Array.from(root.querySelectorAll('.etichetta-errata')).map((e) => e.textContent);
+    expect(rosse).toEqual(['{{sede lavoro}}', '{{codice_bando']);
+    verifica(http);
+  });
+
   it('shows the backend violations when the publication is refused', () => {
     const { fixture, http, root } = setup();
     const approvato = { ...dettaglio.versioni[0], stato: 'APPROVATO' };

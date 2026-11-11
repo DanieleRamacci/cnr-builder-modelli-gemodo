@@ -188,6 +188,7 @@ dei dati sono `{ "campo", "codice", "messaggio" }` dentro la risposta di
 | `CAMPO_NON_AMMESSO` | (in `errori`) | Campo non previsto dalla versione |
 | `TIPO_NON_VALIDO` | (in `errori`) | Valore del tipo sbagliato |
 | `CODICE_ELEMENTO_DUPLICATO` | (in `errori`) | Due elementi di un campo ripetibile con lo stesso `codice` |
+| `CARATTERE_NON_AMMESSO` | (in `errori`) | Valore di testo con caratteri che il PDF non sa stampare, caratteri di controllo o tag HTML |
 | `REGISTRO_GENERAZIONI_NON_DISPONIBILE` | 503 | Generazione non registrata: PDF non consegnato, ripetere |
 | `DOCUMENTO_NON_TROVATO` | 404 | Riferimento documentale sconosciuto |
 
@@ -204,7 +205,7 @@ dei dati sono `{ "campo", "codice", "messaggio" }` dentro la risposta di
 | `MODELLO_VERSIONE_NON_MODIFICABILE` | 409 | La versione non è più in bozza |
 | `TRANSIZIONE_STATO_NON_VALIDA` | 409 | Passaggio di stato non ammesso dal ciclo di vita |
 | `MODELLO_DOCUMENTALE_NON_VALIDO` | 422 | Il documento non rispetta il formato `GEMODO_DOCUMENT_V1` |
-| `PLACEHOLDER_NON_VALIDO` | 400 | Segnaposto non presente fra i campi della versione |
+| `PLACEHOLDER_NON_VALIDO` | 400 | Segnaposto scritto male o non presente fra i campi della versione |
 
 ### Integrazioni e discovery
 

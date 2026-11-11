@@ -130,8 +130,23 @@ compone: non è calcolato (decisione del 2026-10-01, rivedibile).
 Un segnaposto è `{{codice_campo}}` dentro il `testo` di un frammento, e deve
 corrispondere a un campo del contratto dati della versione. In generazione è
 sostituito **dentro il frammento che lo contiene**: il valore ne eredita
-l'enfasi e il capoverso non si spezza. Un segnaposto spezzato fra due frammenti
-con enfasi diverse non è un segnaposto.
+l'enfasi e il capoverso non si spezza.
+
+Tutto ciò che nel testo sta fra `{{` e `}}` è un segnaposto, comunque ci sia
+arrivato (scritto, incollato o inserito dal menu), e il servizio lo legge dal
+testo, non solo da `placeholder_usati`. Il nome è fatto di lettere senza
+accenti, cifre, `_`, `.` e `-`; gli spazi ai bordi (`{{ campo }}`) si
+tollerano: l'editor li toglie, la generazione lo riempie lo stesso. Sono
+rifiutati con `PLACEHOLDER_NON_VALIDO`, al salvataggio e in pubblicazione, con
+sezione e motivo per ciascuno:
+
+- un nome con spazi o caratteri non ammessi (`{{sede lavoro}}`, `{{sedè}}`) o vuoto (`{{}}`);
+- `{{` senza `}}` e `}}` senza `{{`;
+- un segnaposto spezzato fra due frammenti con enfasi diverse, che in
+  generazione non verrebbe sostituito;
+- un nome che non è fra i campi della versione.
+
+L'editor sottolinea in rosso ciascuno di questi, con il motivo.
 
 Nell'**anteprima** di una bozza (`POST .../versioni/{id}/anteprima`) ogni
 segnaposto diventa «etichetta del campo». L'anteprima usa lo stesso renderer
@@ -181,7 +196,7 @@ ciascuno ha la sua maschera.
 | Codice | HTTP | Quando |
 |---|---|---|
 | `MODELLO_DOCUMENTALE_NON_VALIDO` | 422 | markup nel testo, collegamento con schema non ammesso, livello di elenco fuori da {0, 1}, `elementi` su un blocco che non è `ELENCO`, cornice non valida |
-| `PLACEHOLDER_NON_VALIDO` | 400 | in pubblicazione, segnaposto non presenti fra i campi della versione |
+| `PLACEHOLDER_NON_VALIDO` | 400 | al salvataggio e in pubblicazione: segnaposto scritti male o non presenti fra i campi della versione |
 
 Ogni risposta d'errore elenca **tutte** le violazioni in `dettagli`, così che
 si possano correggere in un solo giro. Catalogo completo:

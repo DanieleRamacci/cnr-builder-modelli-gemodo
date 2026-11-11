@@ -232,14 +232,88 @@ class ModelloDocumentaleControllato(DocumentaleBaseModel):
 
 
 # Lo stesso riconoscimento dei segnaposto dell'editor (`frontend/.../frammenti.ts`).
-_SEGNAPOSTO = re.compile(r"{{\s*([A-Za-z0-9_.-]+)\s*}}")
+# Gli spazi ai bordi si tollerano (016 FR-003): l'editor li toglie, la
+# generazione li riempie lo stesso.
+SEGNAPOSTO = re.compile(r"{{\s*([A-Za-z0-9_.-]+)\s*}}")
+_NOME_SEGNAPOSTO = re.compile(r"[A-Za-z0-9_.-]+")
+# Fra due graffe doppie, senza attraversarne altre: `{{a {{b}}` e' `{{b}}`
+# valida piu' un `{{` rimasto aperto.
+_TRA_GRAFFE = re.compile(r"{{((?:(?!{{|}}).)*?)}}", re.DOTALL)
+
+
+_APERTA = re.compile(r"{{\S*")
+_CHIUSA = re.compile(r"\S*}}")
+
+
+def _estratto(testo: str, lunghezza: int = 30) -> str:
+    testo = " ".join(testo.split())
+    return testo if len(testo) <= lunghezza else testo[:lunghezza] + "..."
+
+
+def difetti_etichette(frammenti: list[FrammentoTesto]) -> list[tuple[str, str]]:
+    """Le etichette scritte male nel testo, come (testo scritto, motivo) (016 FR-004).
+
+    Cio' che sta fra `{{` e `}}` e' un'etichetta, comunque ci sia arrivato:
+    scritto a mano, incollato o dal menu. Se non e' un nome di campo usabile,
+    nel PDF uscirebbe con le graffe. Il testo si legge **concatenato**, cosi'
+    da vedere anche l'etichetta spezzata da un cambio di enfasi, che il
+    servizio non sostituirebbe perche' sostituisce per frammento.
+    """
+    testo = "".join(frammento.testo for frammento in frammenti)
+    inizi: list[int] = []
+    posizione = 0
+    for frammento in frammenti:
+        inizi.append(posizione)
+        posizione += len(frammento.testo)
+
+    def frammento_di(indice: int) -> int:
+        return max(i for i, inizio in enumerate(inizi) if inizio <= indice) if inizi else 0
+
+    difetti: list[tuple[str, str]] = []
+    resti: list[str] = []
+    ultimo = 0
+    for trovata in _TRA_GRAFFE.finditer(testo):
+        scritto = trovata.group(0)
+        nome = trovata.group(1).strip()
+        if not nome:
+            difetti.append((scritto, "etichetta vuota"))
+        elif not _NOME_SEGNAPOSTO.fullmatch(nome):
+            if any(carattere.isspace() for carattere in nome):
+                difetti.append((scritto, "il nome non puo' contenere spazi"))
+            else:
+                estranei = sorted({c for c in nome if not _NOME_SEGNAPOSTO.fullmatch(c)})
+                difetti.append((scritto, "caratteri non ammessi nel nome: " + " ".join(estranei)))
+        elif frammento_di(trovata.start()) != frammento_di(trovata.end() - 1):
+            difetti.append((
+                scritto,
+                "spezzata da un cambio di formattazione: va riscritta tutta con lo stesso stile",
+            ))
+        resti.append(testo[ultimo:trovata.start()])
+        ultimo = trovata.end()
+    resti.append(testo[ultimo:])
+    for resto in resti:
+        # Si cita la parola con le graffe, quella che chi scrive deve cercare.
+        if aperta := _APERTA.search(resto):
+            difetti.append((_estratto(aperta.group(0)), "graffe aperte e mai chiuse"))
+        if chiusa := _CHIUSA.search(resto):
+            difetti.append((_estratto(chiusa.group(0)), "graffe chiuse senza apertura"))
+    return difetti
+
+
+def frammenti_del_blocco(blocco: BloccoDocumento) -> list[FrammentoTesto]:
+    """Tutti i frammenti di testo di un blocco: i suoi, delle voci e delle celle."""
+    return [
+        *blocco.frammenti,
+        *(frammento for voce in blocco.elementi for frammento in voce.frammenti),
+        *(frammento for riga in blocco.righe for cella in riga.celle for frammento in cella.frammenti),
+    ]
 
 
 def segnaposti_nei_frammenti(frammenti: list[FrammentoTesto]) -> list[str]:
     """I segnaposti scritti nel testo, nell'ordine in cui compaiono, senza ripetizioni."""
     trovati: list[str] = []
     for frammento in frammenti:
-        for nome in _SEGNAPOSTO.findall(frammento.testo):
+        for nome in SEGNAPOSTO.findall(frammento.testo):
             if nome not in trovati:
                 trovati.append(nome)
     return trovati

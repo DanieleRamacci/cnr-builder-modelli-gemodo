@@ -22,6 +22,7 @@ import {
   blocchiDaDocumento,
   comandoTesto,
   creaStato,
+  pluginEtichette,
   documentoDaBlocchi,
   impronta,
   porzioneDaIncollare,
@@ -105,6 +106,11 @@ export class EditorSezioneComponent implements AfterViewInit {
   readonly blocchi = input.required<BloccoDocumento[]>();
   /** I segnaposto che il menu `/` propone: i campi della versione. */
   readonly campi = input<VoceSegnaposto[]>([]);
+  /**
+   * I segnaposti ammessi nella versione (016 FR-005): un'etichetta ben scritta
+   * che non e' fra questi si segna in rosso. Nullo finche' non si conoscono.
+   */
+  readonly ammessi = input<ReadonlySet<string> | null>(null);
 
   readonly modificato = output<ModificaSezione>();
   readonly attivato = output<void>();
@@ -148,6 +154,11 @@ export class EditorSezioneComponent implements AfterViewInit {
       const blocchi = this.blocchi();
       if (this.vista) this.sincronizza(blocchi);
     });
+    // Le sottolineature dipendono anche dai campi ammessi, che arrivano dopo.
+    effect(() => {
+      this.ammessi();
+      this.vista?.setProps({});
+    });
     inject(DestroyRef).onDestroy(() => this.vista?.destroy());
   }
 
@@ -155,10 +166,15 @@ export class EditorSezioneComponent implements AfterViewInit {
     const blocchi = this.blocchi();
     this.improntaCorrente = impronta(blocchi);
     this.vista = new EditorView(this.area().nativeElement, {
-      state: creaStato(blocchi, () => this.codice(), {
-        annulla: () => this.cronologia.emit('annulla'),
-        ripeti: () => this.cronologia.emit('ripeti'),
-      }),
+      state: creaStato(
+        blocchi,
+        () => this.codice(),
+        {
+          annulla: () => this.cronologia.emit('annulla'),
+          ripeti: () => this.cronologia.emit('ripeti'),
+        },
+        [pluginEtichette(() => this.ammessi())],
+      ),
       attributes: (stato) => ({
         class: `testo-sezione${vuoto(stato) ? ' vuoto' : ''}`,
         role: 'textbox',

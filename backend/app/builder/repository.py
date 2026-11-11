@@ -24,6 +24,8 @@ from app.documentale.schemas import (
     FORMATO_DOCUMENTALE,
     BloccoDocumento,
     ModelloDocumentaleControllato,
+    frammenti_del_blocco,
+    segnaposti_nei_frammenti,
 )
 
 def modelli_con_documenti(db: Session, modello_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
@@ -518,7 +520,15 @@ def _blocchi_per_sezione(
             (BloccoDocumento.model_validate(b) for b in sezione.contenuto or ()),
             key=lambda b: b.ordine,
         ):
-            blocchi.append(blocco.model_copy(update={"ordine": progressivo}))
+            # 016 FR-002: le etichette si leggono dal testo. Quelle che il
+            # blocco dichiara restano; quelle scritte ma non dichiarate (un
+            # client diverso dall'editor) si aggiungono, cosi' che validazione
+            # e generazione vedano cio' che il PDF stamperebbe.
+            dichiarati = list(blocco.placeholder_usati)
+            for nome in segnaposti_nei_frammenti(frammenti_del_blocco(blocco)):
+                if nome not in dichiarati:
+                    dichiarati.append(nome)
+            blocchi.append(blocco.model_copy(update={"ordine": progressivo, "placeholder_usati": dichiarati}))
             progressivo += 1
         risultato.append(blocchi)
     return risultato

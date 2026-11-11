@@ -14,9 +14,9 @@
  */
 import {
   Fragment,
+  Mark,
   Schema,
   Slice,
-  type Mark,
   type MarkType,
   type Node as NodoPm,
 } from 'prosemirror-model';
@@ -32,6 +32,8 @@ import { baseKeymap, chainCommands, splitBlockAs, toggleMark } from 'prosemirror
 import { keymap } from 'prosemirror-keymap';
 
 import {
+  ETICHETTA_CON_SPAZI,
+  difettiEtichette,
   gruppiDiRighe,
   normalizzaFrammenti,
   parolaSpezzata,
@@ -831,6 +833,69 @@ const pluginMarcatori = new Plugin({
   },
 });
 
+/**
+ * `{{ campo }}` diventa `{{campo}}` mentre si scrive o si incolla (016 FR-003):
+ * il nome e' giusto, gli spazi sono in piu'. Solo dentro un pezzo di testo con
+ * la stessa formattazione; un'etichetta spezzata la segnala `pluginEtichette`.
+ */
+const pluginSpaziEtichette = new Plugin({
+  appendTransaction: (transazioni, _prima, stato) => {
+    if (!transazioni.some((tr) => tr.docChanged)) return null;
+    const tr = stato.tr;
+    stato.doc.descendants((nodo, pos) => {
+      if (!nodo.isText) return true;
+      for (const trovata of (nodo.text ?? '').matchAll(ETICHETTA_CON_SPAZI)) {
+        if (!trovata[1] && !trovata[3]) continue;
+        const da = tr.mapping.map(pos + trovata.index!);
+        const a = tr.mapping.map(pos + trovata.index! + trovata[0].length);
+        tr.replaceWith(da, a, schema.text(`{{${trovata[2]}}}`, nodo.marks));
+      }
+      return false;
+    });
+    return tr.docChanged ? tr : null;
+  },
+});
+
+/**
+ * Le etichette scritte male o non ammesse, sottolineate in rosso con il motivo
+ * (016 FR-005). Ogni capoverso, voce e cella si legge da solo, a pezzi di
+ * formattazione uguale come i frammenti che si salvano: ogni carattere del
+ * testo e ogni a capo occupano una posizione, quindi lo scarto nel testo e'
+ * lo scarto nel documento. `ammessi` nullo: solo i difetti di scrittura.
+ */
+export function pluginEtichette(ammessi: () => ReadonlySet<string> | null): Plugin {
+  return new Plugin({
+    props: {
+      decorations: (stato) => {
+        const decorazioni: Decoration[] = [];
+        const insieme = ammessi();
+        stato.doc.descendants((nodo, pos) => {
+          if (!nodo.isTextblock) return true;
+          const pezzi: string[] = [];
+          let marchi: readonly Mark[] | null = null;
+          nodo.forEach((figlio) => {
+            const testo = figlio.isText ? (figlio.text ?? '') : '\n';
+            if (marchi && Mark.sameSet(marchi, figlio.marks)) pezzi[pezzi.length - 1] += testo;
+            else pezzi.push(testo);
+            marchi = figlio.marks;
+          });
+          for (const difetto of difettiEtichette(pezzi, insieme)) {
+            decorazioni.push(
+              Decoration.inline(pos + 1 + difetto.da, pos + 1 + difetto.a, {
+                class: 'etichetta-errata',
+                title: `${difetto.scritto}: ${difetto.motivo}`,
+                'data-etichetta-errata': difetto.motivo,
+              }),
+            );
+          }
+          return false;
+        });
+        return DecorationSet.create(stato.doc, decorazioni);
+      },
+    },
+  });
+}
+
 // --- Comandi ----------------------------------------------------------------
 
 /**
@@ -1611,7 +1676,13 @@ export function creaStato(
 ): EditorState {
   return EditorState.create({
     doc: documentoDaBlocchi(blocchi),
-    plugins: [...altri, ...tastiera(cronologia), pluginId(prefisso), pluginMarcatori],
+    plugins: [
+      ...altri,
+      ...tastiera(cronologia),
+      pluginId(prefisso),
+      pluginMarcatori,
+      pluginSpaziEtichette,
+    ],
   });
 }
 

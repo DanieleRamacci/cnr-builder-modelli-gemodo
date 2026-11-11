@@ -22,6 +22,8 @@ class ErrorCode(StrEnum):
     CAMPO_NON_AMMESSO = "CAMPO_NON_AMMESSO"
     # 014: due elementi di un campo ripetibile con lo stesso `codice`.
     CODICE_ELEMENTO_DUPLICATO = "CODICE_ELEMENTO_DUPLICATO"
+    # 016: un valore di testo con caratteri che il PDF non sa stampare o tag HTML.
+    CARATTERE_NON_AMMESSO = "CARATTERE_NON_AMMESSO"
     CAMPO_INGLESE_MANCANTE = "CAMPO_INGLESE_MANCANTE"
     CONTESTO_NON_VALIDO = "CONTESTO_NON_VALIDO"
     TIPOLOGIA_SOL_NON_VALIDA = "TIPOLOGIA_SOL_NON_VALIDA"

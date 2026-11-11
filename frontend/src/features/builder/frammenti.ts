@@ -87,6 +87,89 @@ export function placeholderNeiFrammenti(frammenti: FrammentoTesto[]): string[] {
   return trovati;
 }
 
+/** Un'etichetta scritta male: dove sta nel testo concatenato, com'e' scritta, perche'. */
+export type DifettoEtichetta = { da: number; a: number; scritto: string; motivo: string };
+
+const NOME_ETICHETTA = /^[A-Za-z0-9_.-]+$/;
+// Fra due graffe doppie senza attraversarne altre, come `_TRA_GRAFFE` nel
+// backend (`app/documentale/schemas.py`): le due letture devono coincidere.
+const TRA_GRAFFE = /{{((?:(?!{{|}})[\s\S])*?)}}/g;
+
+/**
+ * Le etichette scritte male nei pezzi di un capoverso (016 FR-004), stesse
+ * regole di `difetti_etichette` nel backend. `pezzi` sono i testi dei
+ * frammenti in ordine; le posizioni sono nel testo concatenato. Con `ammessi`
+ * anche un nome ben scritto che non e' fra i campi e' un difetto.
+ */
+export function difettiEtichette(
+  pezzi: readonly string[],
+  ammessi: ReadonlySet<string> | null = null,
+): DifettoEtichetta[] {
+  const testo = pezzi.join('');
+  const inizi: number[] = [];
+  let posizione = 0;
+  for (const pezzo of pezzi) {
+    inizi.push(posizione);
+    posizione += pezzo.length;
+  }
+  const pezzoDi = (indice: number) => {
+    let trovato = 0;
+    inizi.forEach((inizio, i) => {
+      if (inizio <= indice && pezzi[i].length > 0) trovato = i;
+    });
+    return trovato;
+  };
+  const difetti: DifettoEtichetta[] = [];
+  const resti: { da: number; testo: string }[] = [];
+  let ultimo = 0;
+  for (const trovata of testo.matchAll(TRA_GRAFFE)) {
+    const da = trovata.index!;
+    const a = da + trovata[0].length;
+    const nome = trovata[1].trim();
+    let motivo: string | null = null;
+    if (!nome) motivo = 'etichetta vuota';
+    else if (!NOME_ETICHETTA.test(nome)) {
+      motivo = /\s/.test(nome)
+        ? "il nome non puo' contenere spazi"
+        : `caratteri non ammessi nel nome: ${[...new Set([...nome].filter((c) => !NOME_ETICHETTA.test(c)))].sort().join(' ')}`;
+    } else if (pezzoDi(da) !== pezzoDi(a - 1)) {
+      motivo = 'spezzata da un cambio di formattazione: va riscritta tutta con lo stesso stile';
+    } else if (ammessi && !ammessi.has(nome)) {
+      motivo = 'campo non presente nella versione';
+    }
+    if (motivo) difetti.push({ da, a, scritto: trovata[0], motivo });
+    resti.push({ da: ultimo, testo: testo.slice(ultimo, da) });
+    ultimo = a;
+  }
+  resti.push({ da: ultimo, testo: testo.slice(ultimo) });
+  for (const resto of resti) {
+    const aperta = /{{\S*/.exec(resto.testo);
+    if (aperta) {
+      const da = resto.da + aperta.index;
+      difetti.push({
+        da,
+        a: da + aperta[0].length,
+        scritto: aperta[0],
+        motivo: 'graffe aperte e mai chiuse',
+      });
+    }
+    const chiusa = /\S*}}/.exec(resto.testo);
+    if (chiusa) {
+      const da = resto.da + chiusa.index;
+      difetti.push({
+        da,
+        a: da + chiusa[0].length,
+        scritto: chiusa[0],
+        motivo: 'graffe chiuse senza apertura',
+      });
+    }
+  }
+  return difetti.sort((x, y) => x.da - y.da);
+}
+
+/** `{{ campo }}` diventa `{{campo}}` (016 FR-003): il nome e' giusto, gli spazi sono in piu'. */
+export const ETICHETTA_CON_SPAZI = /{{(\s+)?([A-Za-z0-9_.-]+)(\s+)?}}/g;
+
 function compatta(frammento: FrammentoTesto): FrammentoTesto {
   const risultato: FrammentoTesto = { testo: frammento.testo };
   if (frammento.grassetto) risultato.grassetto = true;

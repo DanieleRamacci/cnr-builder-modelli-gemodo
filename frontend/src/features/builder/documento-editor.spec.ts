@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EditorState, TextSelection, type Command } from 'prosemirror-state';
+import type { DecorationSet } from 'prosemirror-view';
 
 import {
   STILI,
@@ -19,6 +20,7 @@ import {
   comandoUnisciRighe,
   creaStato,
   documentoDaBlocchi,
+  pluginEtichette,
   impronta,
   porzioneDaIncollare,
   posizioneInTabella,
@@ -432,5 +434,57 @@ describe('tabella con riga ripetuta (014)', () => {
     const s = nellaCella(stato([tabella()]), 'Totale');
     expect(comandoStile(STILI[1])(s)).toBe(false);
     expect(comandoElenco('NUMERICO')(s)).toBe(false);
+  });
+});
+
+describe('etichette (016)', () => {
+  it('{{ campo }} scritto con gli spazi diventa {{campo}} e resta in grassetto', () => {
+    const iniziale = stato([blocco('a', [{ testo: 'VISTO', grassetto: true }])]);
+    const pos = posizioneDi(iniziale, 'VISTO').a;
+    const cursore = iniziale.apply(
+      iniziale.tr.setSelection(TextSelection.create(iniziale.doc, pos)),
+    );
+    const blocchi = blocchiDaDocumento(esegui(cursore, comandoTesto(' {{ codice_bando  }}')).doc);
+    expect(blocchi[0].frammenti).toEqual([{ testo: 'VISTO {{codice_bando}}', grassetto: true }]);
+    expect(blocchi[0].placeholder_usati).toEqual(['codice_bando']);
+  });
+
+  it('un etichetta con lo spazio dentro il nome non si tocca: si segnala', () => {
+    const iniziale = stato([blocco('a', [{ testo: 'x' }])]);
+    const fine = iniziale.apply(
+      iniziale.tr.setSelection(TextSelection.create(iniziale.doc, posizioneDi(iniziale, 'x').a)),
+    );
+    const blocchi = blocchiDaDocumento(esegui(fine, comandoTesto(' {{sede lavoro}}')).doc);
+    expect(blocchi[0].frammenti).toEqual([{ testo: 'x {{sede lavoro}}' }]);
+  });
+
+  it('sottolinea in rosso difetti e campi non ammessi, con il motivo', () => {
+    const plugin = pluginEtichette(() => new Set(['codice_bando']));
+    const iniziale = creaStato(
+      [
+        blocco('a', [{ testo: 'Bando {{codice_bando}} sede {{sede lavoro}} e {{inventato}}' }]),
+        blocco('b', [{ testo: 'Spezzata {{codice_', grassetto: true }, { testo: 'bando}}' }]),
+      ],
+      () => 'art',
+      NESSUNA_CRONOLOGIA,
+      [plugin],
+    );
+    const decorazioni = plugin.props.decorations!.call(plugin, iniziale) as DecorationSet;
+    const segnalate = decorazioni
+      .find()
+      .map((d) => [
+        iniziale.doc.textBetween(d.from, d.to),
+        (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs[
+          'data-etichetta-errata'
+        ],
+      ]);
+    expect(segnalate).toEqual([
+      ['{{sede lavoro}}', "il nome non puo' contenere spazi"],
+      ['{{inventato}}', 'campo non presente nella versione'],
+      [
+        '{{codice_bando}}',
+        'spezzata da un cambio di formattazione: va riscritta tutta con lo stesso stile',
+      ],
+    ]);
   });
 });

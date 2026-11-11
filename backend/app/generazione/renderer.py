@@ -16,7 +16,7 @@ document official.
 
 from __future__ import annotations
 
-import html
+import re
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -34,9 +34,11 @@ from app.documentale.schemas import (
     FrammentoTesto,
     RigaTabella,
     TipoBloccoDocumento,
+    SEGNAPOSTO,
     TipoMarcatore,
     segnaposti_nei_frammenti,
 )
+from app.generazione.caratteri import testo_da_valore
 
 _MARCA_ANTEPRIMA = "ANTEPRIMA DELLA BOZZA - VALORI FAC-SIMILE"
 
@@ -542,27 +544,15 @@ class PlaceholderSenzaValore(Exception):
 def _sostituisci_nei_frammenti(
     frammenti: list[FrammentoTesto], valori: dict[str, str],
 ) -> list[FrammentoTesto]:
-    resi: list[FrammentoTesto] = []
-    for frammento in frammenti:
-        testo = frammento.testo
-        for nome, valore in valori.items():
-            testo = testo.replace("{{" + nome + "}}", valore)
-        resi.append(frammento.model_copy(update={"testo": testo}))
-    return resi
+    # Lo stesso riconoscimento della validazione: anche `{{ campo }}` con gli
+    # spazi ai bordi, che prima passava la validazione e restava nel PDF (016).
+    def valore_di(trovata: re.Match[str]) -> str:
+        return valori.get(trovata.group(1), trovata.group(0))
 
-
-def _testo_valore(valore: object) -> str:
-    """Il valore ricevuto come testo da stampare, con i codici HTML tradotti.
-
-    Chi manda i dati puo' salvare i campi con un editor web che scrive gli
-    spazi come `&nbsp;` e i simboli come `&amp;`, `&agrave;`, `&#8217;`:
-    stampati cosi' com'erano finivano nel PDF come codici. Lo spazio
-    indivisibile diventa uno spazio normale: l'editor lo mette al posto di
-    ogni spazio, e tenerlo impedirebbe di andare a capo dentro il valore.
-    """
-    if valore is None:
-        return ""
-    return html.unescape(str(valore)).replace("\u00a0", " ")
+    return [
+        frammento.model_copy(update={"testo": SEGNAPOSTO.sub(valore_di, frammento.testo)})
+        for frammento in frammenti
+    ]
 
 
 def _valori_elemento(campo: str, elemento: object, nomi: set[str]) -> dict[str, str]:
@@ -574,7 +564,7 @@ def _valori_elemento(campo: str, elemento: object, nomi: set[str]) -> dict[str, 
         f"{campo}.descrizione": elemento.get("descrizione"),
         **{f"{campo}.campi.{codice}": valore for codice, valore in sotto.items()},
     }
-    return {nome: _testo_valore(conosciuti.get(nome)) for nome in nomi if nome.startswith(f"{campo}.")}
+    return {nome: testo_da_valore(conosciuti.get(nome)) for nome in nomi if nome.startswith(f"{campo}.")}
 
 
 def _espandi_righe(
@@ -713,7 +703,7 @@ def sostituisci_placeholder(
             if nome not in dati or dati[nome] is None:
                 mancanti.add(nome)
                 continue
-            valori[nome] = _testo_valore(dati[nome])
+            valori[nome] = testo_da_valore(dati[nome])
         resi.append(blocco.model_copy(update={
             "frammenti": _sostituisci_nei_frammenti(blocco.frammenti, valori),
             "elementi": [
@@ -777,6 +767,6 @@ def render_pdf(
         pdf.set_font(_FONT, "B", 11)
         pdf.write(7, f"{etichetta}: ")
         pdf.set_font(_FONT, "", 11)
-        pdf.write(7, _testo_valore(valore))
+        pdf.write(7, testo_da_valore(valore))
         pdf.ln(9)
     return bytes(pdf.output())
