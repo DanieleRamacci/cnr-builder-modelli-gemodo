@@ -180,6 +180,9 @@ def violazioni_ripetizioni(
                     f"'{campo}'; in una {contenitore} vanno solo i suoi"
                 )
 
+    # 017 FR-002: la sezione bando figlio e' quella che si ripete; una seconda
+    # sullo stesso campo ripeterebbe i sottobandi due volte.
+    sezione_figlio: dict[str, str] = {}
     for codice_sezione, ripeti_sezione, blocchi in sezioni:
         if ripeti_sezione is not None:
             dove_sezione = f"sezione {codice_sezione}"
@@ -189,6 +192,13 @@ def violazioni_ripetizioni(
             if ripeti_sezione not in ripetibili:
                 violazioni.append(f"{dove_sezione}: '{ripeti_sezione}' non e' un campo ripetibile del modello")
                 continue
+            if ripeti_sezione in sezione_figlio:
+                violazioni.append(
+                    f"{dove_sezione}: la sezione bando figlio per '{ripeti_sezione}' e' gia' "
+                    f"'{sezione_figlio[ripeti_sezione]}'; ne e' ammessa una, quella si ripete per ogni sottobando"
+                )
+                continue
+            sezione_figlio[ripeti_sezione] = codice_sezione
             impaginati.add(ripeti_sezione)
             for blocco in blocchi:
                 dove = f"sezione {codice_sezione}, blocco {blocco.id}"

@@ -1,6 +1,14 @@
 import { Component, input, output } from '@angular/core';
 
-export type VoceSegnaposto = { codice: string; etichetta: string; tipo: string };
+export type VoceSegnaposto = {
+  codice: string;
+  etichetta: string;
+  tipo: string;
+  /** Nel bando multiplo: "Bando genitore" o "Bando figlio" (017 FR-004). */
+  gruppo?: string;
+  /** Quante volte compare gia' nel documento (017 FR-006). */
+  usata?: number;
+};
 
 /**
  * Il menu dei segnaposto che si apre scrivendo `/` nel testo (012 T064).
@@ -30,16 +38,25 @@ export type VoceSegnaposto = { codice: string; etichetta: string; tipo: string }
         }
       </div>
       @for (voce of voci(); track voce.codice; let i = $index) {
+        @if (voce.gruppo && voce.gruppo !== voci()[i - 1]?.gruppo) {
+          <div class="slash-gruppo" [attr.data-slash-gruppo]="voce.gruppo">{{ voce.gruppo }}</div>
+        }
         <div
           class="slash-item"
           role="option"
           [attr.aria-selected]="i === indice()"
           [class.active]="i === indice()"
+          [class.usata]="!!voce.usata"
           [attr.data-slash-item]="voce.codice"
           (mousedown)="$event.preventDefault(); scelto.emit(voce.codice)"
         >
           <span class="slash-codice">{{ voce.codice }}</span>
           <span class="slash-etichetta">{{ voce.etichetta }}</span>
+          @if (voce.usata) {
+            <span class="slash-usata" data-slash-usata>
+              ✓ già usata{{ voce.usata > 1 ? ' ' + voce.usata + ' volte' : '' }}
+            </span>
+          }
         </div>
       } @empty {
         <div class="slash-vuoto">Nessun segnaposto corrisponde. Esc per scrivere una /.</div>

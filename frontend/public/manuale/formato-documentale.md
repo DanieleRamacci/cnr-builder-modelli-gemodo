@@ -24,7 +24,9 @@ a 128 caratteri, unico nella versione) e un `ordine`.
 In un modello multiplo una sezione può dichiarare `ripeti_per`, il codice di un
 campo ripetibile: nel PDF la sezione esce una volta per ogni elemento, nell'ordine
 dei dati (vedi [Campi ripetibili](contratto-dati.md#campi-ripetibili-080)).
-Senza `ripeti_per` la sezione esce una volta.
+Senza `ripeti_per` la sezione esce una volta. Nel builder la prima è la
+**sezione bando figlio**, la seconda la **sezione bando genitore**; per ogni
+campo ripetibile è ammessa una sola sezione bando figlio.
 
 La **cornice di pagina** (logo, intestazione, piè di pagina) non è un blocco:
 appartiene al tipo documento e si configura a parte (vedi sotto).

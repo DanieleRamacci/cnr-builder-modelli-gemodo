@@ -34,7 +34,11 @@ function testoDelPdf(percorso: string): string {
   const backend = resolve(__dirname, '../../backend');
   return execFileSync(
     resolve(backend, '.venv/bin/python'),
-    ['-c', 'import sys; from pathlib import Path; from tests.support.pdf import estrai_testo; print(estrai_testo(Path(sys.argv[1]).read_bytes()))', percorso],
+    [
+      '-c',
+      'import sys; from pathlib import Path; from tests.support.pdf import estrai_testo; print(estrai_testo(Path(sys.argv[1]).read_bytes()))',
+      percorso,
+    ],
     { cwd: backend, encoding: 'utf-8' },
   );
 }
@@ -89,22 +93,32 @@ test('il gestore crea un bando multiplo, lo impagina in tabella e GEBAN genera u
   await expect(page.locator('[data-badge-multiplo]')).toBeVisible();
   const gruppo = page.locator('[data-gruppo-multiplo]');
   await expect(gruppo).toContainText('Tematiche');
-  await expect(page.locator('.pannello > .panel-body > .campo[data-placeholder="articolazioni"]')).toHaveCount(0);
+  await expect(
+    page.locator('.pannello > .panel-body > .campo[data-placeholder="articolazioni"]'),
+  ).toHaveCount(0);
 
   // Una sezione con la tabella: la prima riga si ripete, la seconda e' il totale.
   await page.locator('[data-add-section-inline]').click();
   const editor = page.locator('[data-section-text]').first();
   await editor.click();
   await editor.pressSequentially('I posti sono cosi ripartiti:');
-  await expect(page.locator('[data-readiness]')).toContainText('non ha una tabella con la riga ripetuta');
+  await expect(page.locator('[data-readiness]')).toContainText(
+    'non ha una sezione bando figlio né una tabella con la riga ripetuta',
+  );
+  // 017: la colonna di destra separa genitore e figlio.
+  await expect(page.locator('[data-titolo-segnaposto]')).toHaveText('Segnaposto bando genitore');
+  await expect(gruppo.locator('summary')).toContainText('Segnaposto bando figlio');
+  // 017 FR-008: nel multiplo la tabella si sceglie fissa o con la riga ripetuta.
   await page.locator('[data-insert-block="TABELLA"]').click();
+  await expect(page.locator('[data-menu-tabella]')).toContainText('Tabella fissa');
+  await page.locator('[data-tabella-ripetuta="articolazioni"]').click();
   const tabella = editor.locator('table.editor-tabella');
   await expect(tabella.locator('th')).toHaveCount(3);
+  await expect(tabella.locator('tr.riga-ripetuta')).toHaveCount(1);
 
   const celle = tabella.locator('tr').nth(1).locator('td');
   await inCella(page, celle.nth(0));
-  await page.locator('[data-ripeti-riga]').selectOption('articolazioni');
-  await expect(tabella.locator('tr.riga-ripetuta')).toHaveCount(1);
+  await expect(page.locator('[data-ripeti-riga]')).toHaveValue('articolazioni');
   for (const [indice, token] of [
     [0, 'articolazioni.campi.codice_bando'],
     [1, 'articolazioni.campi.numero_posti'],
@@ -121,11 +135,18 @@ test('il gestore crea un bando multiplo, lo impagina in tabella e GEBAN genera u
   await inCella(page, totale.nth(1));
   await page.locator('.campo[data-placeholder="numero_posti"]').first().click();
   await expect(tabella.locator('tr.riga-ripetuta')).toHaveCount(1);
+  // 017 FR-006: il segnaposto usato resta cliccabile ma si vede che e' gia' nel testo.
+  await expect(
+    gruppo.locator('[data-placeholder="articolazioni.campi.numero_posti"] [data-usata]'),
+  ).toHaveText(/già usata/);
 
   await page.locator('[data-salva-documento]').click();
   await expect(page.locator('[data-save-state]')).toHaveText(/Tutte le modifiche salvate/);
   await expect(page.locator('[data-readiness-block]')).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('bando-multiplo-builder.png'), fullPage: true });
+  await page.screenshot({
+    path: testInfo.outputPath('bando-multiplo-builder.png'),
+    fullPage: true,
+  });
 
   // Pubblicazione dalla lista, come per ogni modello.
   const nomeModello = (await page.locator('[data-titolo-modello]').textContent())!.trim();
@@ -148,7 +169,9 @@ test('il gestore crea un bando multiplo, lo impagina in tabella e GEBAN genera u
     '&profilo=COLLABORATORE_TECNICO_ER&lingua=IT&livello_professionale=V';
   const singoli = await (await page.request.get(ricerca, { headers: intestazioni })).json();
   expect(singoli.modelli).toEqual([]);
-  const multipli = await (await page.request.get(`${ricerca}&multiplo=true`, { headers: intestazioni })).json();
+  const multipli = await (
+    await page.request.get(`${ricerca}&multiplo=true`, { headers: intestazioni })
+  ).json();
   expect(multipli.modelli).toHaveLength(1);
   expect(multipli.modelli[0].multiplo).toBe(true);
 
@@ -162,9 +185,21 @@ test('il gestore crea un bando multiplo, lo impagina in tabella e GEBAN genera u
         codice_bando: '367.501',
         numero_posti: 10,
         articolazioni: [
-          { codice: 'TEMA_A', descrizione: 'Chimica', campi: { codice_bando: '367.501-A', numero_posti: 2, sede_lavoro: 'Roma' } },
-          { codice: 'TEMA_B', descrizione: 'Oceanografia', campi: { codice_bando: '367.501-B', numero_posti: 5, sede_lavoro: 'Napoli' } },
-          { codice: 'TEMA_C', descrizione: 'Calcolo', campi: { codice_bando: '367.501-C', numero_posti: 3 } },
+          {
+            codice: 'TEMA_A',
+            descrizione: 'Chimica',
+            campi: { codice_bando: '367.501-A', numero_posti: 2, sede_lavoro: 'Roma' },
+          },
+          {
+            codice: 'TEMA_B',
+            descrizione: 'Oceanografia',
+            campi: { codice_bando: '367.501-B', numero_posti: 5, sede_lavoro: 'Napoli' },
+          },
+          {
+            codice: 'TEMA_C',
+            descrizione: 'Calcolo',
+            campi: { codice_bando: '367.501-C', numero_posti: 3 },
+          },
         ],
       },
     },

@@ -434,7 +434,15 @@ export const schema = new Schema({
       toDOM: (nodo) => {
         const ripeti = nodo.attrs['ripeti_per'] as string | null;
         return ripeti
-          ? ['tr', { class: 'riga-ripetuta', 'data-ripeti-per': ripeti }, 0]
+          ? [
+              'tr',
+              {
+                class: 'riga-ripetuta',
+                'data-ripeti-per': ripeti,
+                title: 'Riga ripetuta: nel documento esce una volta per ogni bando figlio',
+              },
+              0,
+            ]
           : ['tr', {}, 0];
       },
     },
@@ -1268,7 +1276,11 @@ function posizioneCella(
 }
 
 /** Una tabella dopo il blocco col cursore: intestazione e una riga vuota. */
-export function comandoInserisciTabella(colonne = 3): Command {
+/**
+ * Una tabella nuova. Con `ripetiPer` (017 FR-008, bando multiplo) la riga
+ * sotto l'intestazione nasce gia' ripetuta per ogni bando figlio.
+ */
+export function comandoInserisciTabella(colonne = 3, ripetiPer: string | null = null): Command {
   return (stato, dispatch) => {
     if (posizioneInTabella(stato)) return false;
     const { nodo, pos } = blocchiSelezionati(stato).at(-1)!;
@@ -1280,7 +1292,7 @@ export function comandoInserisciTabella(colonne = 3): Command {
             N['cella_intestazione'].create(null, schema.text(`Colonna ${i + 1}`)),
           ),
         ),
-        nuovaRiga(colonne),
+        nuovaRiga(colonne, ripetiPer),
       ]);
       const vuoto = testuale(nodo) && nodo.content.size === 0;
       const dove = vuoto ? pos : pos + nodo.nodeSize;

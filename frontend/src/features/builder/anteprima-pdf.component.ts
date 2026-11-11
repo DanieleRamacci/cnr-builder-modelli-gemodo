@@ -54,6 +54,13 @@ import type { SafeResourceUrl } from '@angular/platform-browser';
           }
         </div>
       }
+      @if (note().length && documento()) {
+        <div class="alert alert-info m-3 mb-0" role="note" data-preview-note>
+          @for (nota of note(); track nota) {
+            <p class="mb-1">{{ nota }}</p>
+          }
+        </div>
+      }
       @if (documento(); as pdf) {
         <iframe
           class="preview-frame"
@@ -69,6 +76,8 @@ export class AnteprimaPdfComponent {
   readonly caricando = input(false);
   readonly errore = input<string | null>(null);
   readonly violazioni = input<string[]>([]);
+  /** Cosa si ripete nel bando multiplo e perche' si vedono due copie (017 FR-009). */
+  readonly note = input<string[]>([]);
   readonly documento = input<SafeResourceUrl | null>(null);
   readonly indirizzo = input<string | null>(null);
   readonly nome = input('anteprima.pdf');

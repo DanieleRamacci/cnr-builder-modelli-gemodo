@@ -173,13 +173,36 @@ app-editor-sezione {
       font-weight: 700;
     }
 
-    // La riga che si ripete per ogni sottobando: si riconosce a colpo d'occhio.
+    // La riga che si ripete per ogni sottobando: si riconosce a colpo d'occhio
+    // (017 FR-008), con la scritta fuori dal testo modificabile.
     tr.riga-ripetuta td {
-      background: #eef5fc;
+      background: #e3effb;
+      border-top: 1px dashed #0066cc;
+      border-bottom: 1px dashed #0066cc;
     }
 
     tr.riga-ripetuta td:first-child {
-      box-shadow: inset 3px 0 0 #0066cc;
+      box-shadow: inset 4px 0 0 #0066cc;
+    }
+
+    tr.riga-ripetuta td:last-child {
+      position: relative;
+    }
+
+    tr.riga-ripetuta td:last-child::after {
+      content: '↻ per ogni bando figlio';
+      position: absolute;
+      top: -9px;
+      right: 4px;
+      padding: 0 5px;
+      border-radius: 6px;
+      background: #0066cc;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 16px;
+      pointer-events: none;
+      user-select: none;
     }
   }
 

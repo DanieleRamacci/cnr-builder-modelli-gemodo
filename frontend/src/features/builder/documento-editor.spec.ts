@@ -488,3 +488,30 @@ describe('etichette (016)', () => {
     ]);
   });
 });
+
+describe('tabella del bando multiplo (017)', () => {
+  it('una tabella con riga ripetuta nasce con la riga sotto l intestazione gia ripetuta', () => {
+    const iniziale = stato([blocco('a', [{ testo: 'Posti' }])]);
+    const fine = iniziale.apply(
+      iniziale.tr.setSelection(
+        TextSelection.create(iniziale.doc, posizioneDi(iniziale, 'Posti').a),
+      ),
+    );
+    const [, tabella] = blocchiDaDocumento(
+      esegui(fine, comandoInserisciTabella(3, 'articolazioni')).doc,
+    );
+    expect(tabella.tipo).toBe('TABELLA');
+    expect(tabella.righe?.map((riga) => riga.ripeti_per ?? null)).toEqual(['articolazioni']);
+  });
+
+  it('senza scelta la tabella resta fissa, come nel modello singolo', () => {
+    const iniziale = stato([blocco('a', [{ testo: 'Posti' }])]);
+    const fine = iniziale.apply(
+      iniziale.tr.setSelection(
+        TextSelection.create(iniziale.doc, posizioneDi(iniziale, 'Posti').a),
+      ),
+    );
+    const [, tabella] = blocchiDaDocumento(esegui(fine, comandoInserisciTabella(3)).doc);
+    expect(tabella.righe?.map((riga) => riga.ripeti_per ?? null)).toEqual([null]);
+  });
+});

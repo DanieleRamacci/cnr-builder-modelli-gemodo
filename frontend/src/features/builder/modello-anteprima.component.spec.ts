@@ -546,7 +546,7 @@ describe('2b ridotta: anteprima modello', () => {
     flushDerivationConfig(http);
     fixture.detectChanges();
     expect(root.querySelector('[data-readiness]')?.textContent).toContain(
-      'non ha una sezione ripetuta né una tabella con la riga ripetuta per "Tematiche"',
+      'non ha una sezione bando figlio né una tabella con la riga ripetuta per "Tematiche"',
     );
 
     TestBed.resetTestingModule();
@@ -582,7 +582,7 @@ describe('2b ridotta: anteprima modello', () => {
     expect(blocchi.some((b) => b?.includes('2 righe ripetute per "articolazioni"'))).toBe(true);
     expect(
       blocchi.some((b) =>
-        b?.includes('va in una sezione ripetuta o in una riga di tabella ripetuta'),
+        b?.includes('va nella sezione bando figlio o in una riga di tabella ripetuta'),
       ),
     ).toBe(true);
     verifica(http);
@@ -624,12 +624,171 @@ describe('2b ridotta: anteprima modello', () => {
 
     expect(root.querySelectorAll('[data-readiness-block]').length).toBe(0);
     expect(root.querySelector('[data-sezione-ripetuta]')?.textContent).toContain(
-      'si ripete per ogni elemento di Tematiche',
+      'sezione bando figlio · si ripete per ogni sottobando',
     );
     const menu = root.querySelector('[data-ripeti-sezione="s2"]') as HTMLSelectElement;
     expect(menu.value).toBe('articolazioni');
     expect(menu.closest('.section-editor')?.classList).toContain('ripetuta');
     verifica(http);
+  });
+
+  it('017: genitore/figlio section types, a single child section and used placeholders', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      conRipetuta([
+        tematica('Tematica {{articolazioni.descrizione}} e {{articolazioni.descrizione}}', [
+          'articolazioni.descrizione',
+        ]),
+      ]),
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    // Il tipo di sezione, in evidenza e spiegato.
+    const genitore = root.querySelector('[data-ripeti-sezione="s1"]') as HTMLSelectElement;
+    const opzioni = Array.from(genitore.options).map((o) => [o.textContent?.trim(), o.disabled]);
+    expect(opzioni).toEqual([
+      ['Sezione bando genitore', false],
+      ['Sezione bando figlio — già: s2', true],
+    ]);
+    expect(root.querySelector('[data-tipo-sezione-nota="s2"]')?.textContent).toContain(
+      'Si ripete in automatico: nel documento esce una volta per ogni sottobando',
+    );
+    expect(root.querySelector('[data-tipo-sezione-nota="s1"]')?.textContent).toContain(
+      'Esce una volta, con i dati del bando genitore',
+    );
+
+    // La colonna di destra separa genitore e figlio.
+    expect(root.querySelector('[data-titolo-segnaposto]')?.textContent?.trim()).toBe(
+      'Segnaposto bando genitore',
+    );
+    expect(root.querySelector('[data-titolo-segnaposto-figlio]')?.textContent).toContain(
+      'Segnaposto bando figlio',
+    );
+
+    // Un segnaposto gia' nel testo si riconosce, ma resta usabile.
+    const usato = root.querySelector('[data-placeholder="articolazioni.descrizione"]')!;
+    expect(usato.classList).toContain('usata');
+    expect(usato.querySelector('[data-usata]')?.textContent?.trim()).toBe('✓ già usata 2 volte');
+    expect((usato as HTMLButtonElement).disabled).toBe(false);
+    const libero = root.querySelector('[data-placeholder="articolazioni.codice"]')!;
+    expect(libero.classList).not.toContain('usata');
+    verifica(http);
+  });
+
+  it('017: the / menu separates the parent and child placeholders and marks the used ones', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      conRipetuta([
+        tematica('Tematica {{articolazioni.descrizione}}', ['articolazioni.descrizione']),
+      ]),
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    cursoreInFondo(fixture, 's2');
+    digita(fixture, 's2', ' /');
+
+    const menu = root.querySelector('[data-slash-menu]')!;
+    expect(
+      Array.from(menu.querySelectorAll('[data-slash-gruppo]')).map((g) => g.textContent?.trim()),
+    ).toEqual(['Bando genitore', 'Bando figlio']);
+    const usata = menu.querySelector('[data-slash-item="articolazioni.descrizione"]')!;
+    expect(usata.classList).toContain('usata');
+    expect(usata.querySelector('[data-slash-usata]')?.textContent?.trim()).toBe('✓ già usata');
+    verifica(http);
+  });
+
+  it('017: the row menu shows that the row under the cursor repeats', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(http, sezioniCon([tabella('t1', 1)]) as typeof sezioniResponse);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    const vista = vistaDi(fixture, 's1');
+    vista.focus();
+    let dove = -1;
+    vista.state.doc.descendants((nodo, pos) => {
+      if (dove < 0 && nodo.isText && nodo.text?.includes('articolazioni.campi.codice_bando')) {
+        dove = pos + 1;
+      }
+    });
+    vista.dispatch(vista.state.tr.setSelection(TextSelection.create(vista.state.doc, dove)));
+    fixture.detectChanges();
+
+    const menu = root.querySelector('[data-ripeti-riga]') as HTMLSelectElement;
+    expect(menu.value).toBe('articolazioni');
+    expect(menu.selectedOptions[0].textContent?.trim()).toBe('Riga ripetuta per ogni bando figlio');
+    expect(menu.classList).toContain('ripetuta');
+    verifica(http);
+  });
+
+  it('017: a second child section is blocked before saving', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    const base = conRipetuta([
+      tematica('Tematica {{articolazioni.descrizione}}', ['articolazioni.descrizione']),
+    ]);
+    flushSections(http, {
+      ...base,
+      sezioni: base.sezioni.map((sezione) => ({
+        ...sezione,
+        ripeti_per: 'articolazioni',
+        contenuto: [
+          tematica('Tematica {{articolazioni.descrizione}}', ['articolazioni.descrizione']),
+        ],
+      })),
+    } as unknown as typeof base);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    const blocchi = Array.from(root.querySelectorAll('[data-readiness-block]')).map(
+      (b) => b.textContent ?? '',
+    );
+    expect(
+      blocchi.some((b) =>
+        b.includes('Sezione "s2": la sezione bando figlio è già "s1"; ne è ammessa una'),
+      ),
+    ).toBe(true);
+    verifica(http);
+  });
+
+  it('017: the preview explains that the child section is shown twice', () => {
+    const originali = { crea: URL.createObjectURL };
+    URL.createObjectURL = () => 'blob:anteprima-multiplo';
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    try {
+      const { fixture, http, root } = setup();
+      http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+      flushSections(
+        http,
+        conRipetuta([
+          tematica('Tematica {{articolazioni.descrizione}}', ['articolazioni.descrizione']),
+        ]),
+      );
+      flushDerivationConfig(http);
+      fixture.detectChanges();
+
+      (root.querySelector('[data-preview-open]') as HTMLButtonElement).click();
+      http
+        .expectOne('/api/v1/builder/modelli/model/versioni/v2/anteprima')
+        .flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+      fixture.detectChanges();
+
+      expect(root.querySelector('[data-preview-note]')?.textContent).toContain(
+        'La sezione "s2" è del bando figlio: qui esce due volte, con i dati d\'esempio dei sottobandi (1) e (2)',
+      );
+      verifica(http);
+    } finally {
+      URL.createObjectURL = originali.crea;
+    }
   });
 
   it('blocks main-procedure fields and repeated rows inside a repeated section', () => {
@@ -654,15 +813,19 @@ describe('2b ridotta: anteprima modello', () => {
     expect(
       blocchi.some((b) =>
         b.includes(
-          `{{titolo_it}} non e' di un elemento di "articolazioni"; mettilo in una sezione fissa`,
+          `{{titolo_it}} è del bando genitore; nella sezione bando figlio vanno solo i dati del sottobando: mettilo in una sezione bando genitore`,
         ),
       ),
     ).toBe(true);
     expect(
-      blocchi.some((b) => b.includes('riga 1: una riga ripetuta non sta in una sezione ripetuta')),
+      blocchi.some((b) =>
+        b.includes(
+          'riga 1: una riga ripetuta non sta nella sezione bando figlio, che si ripete già',
+        ),
+      ),
     ).toBe(true);
     // Il totale fisso della tabella usa {{numero_posti}}, del bando principale.
-    expect(blocchi.some((b) => b.includes(`{{numero_posti}} non e' di un elemento`))).toBe(true);
+    expect(blocchi.some((b) => b.includes(`{{numero_posti}} è del bando genitore`))).toBe(true);
     verifica(http);
   });
 
@@ -683,7 +846,7 @@ describe('2b ridotta: anteprima modello', () => {
     flushDerivationConfig(http);
     fixture.detectChanges();
     const bloccatoPrima = Array.from(root.querySelectorAll('[data-readiness-block]')).some((b) =>
-      b.textContent?.includes('va in una sezione ripetuta'),
+      b.textContent?.includes('va nella sezione bando figlio'),
     );
     expect(bloccatoPrima).toBe(true);
 

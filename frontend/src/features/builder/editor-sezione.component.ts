@@ -141,9 +141,16 @@ export class EditorSezioneComponent implements AfterViewInit {
   } | null>(null);
   protected readonly vociSlash = computed<VoceSegnaposto[]>(() => {
     const filtro = this.menuSlash()?.filtro.toLocaleLowerCase() ?? '';
+    // Otto per gruppo: nel bando multiplo i campi del genitore non devono
+    // nascondere quelli del figlio (017 FR-004).
+    const perGruppo = new Map<string, number>();
     return this.campi()
       .filter((campo) => `${campo.codice} ${campo.etichetta}`.toLocaleLowerCase().includes(filtro))
-      .slice(0, 8);
+      .filter((campo) => {
+        const quanti = perGruppo.get(campo.gruppo ?? '') ?? 0;
+        perGruppo.set(campo.gruppo ?? '', quanti + 1);
+        return quanti < 8;
+      });
   });
 
   constructor() {

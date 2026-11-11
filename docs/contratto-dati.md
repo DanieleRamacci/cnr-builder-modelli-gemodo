@@ -523,20 +523,28 @@ della 0.8.0. Il gestore può creare il multiplo partendo dal testo del singolo
 
 ### Nel builder e nel documento
 
-Il builder mostra i campi principali e, separato, un gruppo "Bando multiplo"
-per ogni campo ripetibile, intitolato con la sua `etichetta`. Un solo documento
+Il builder mostra i campi principali sotto "Segnaposto bando genitore" e,
+separato, un gruppo "Segnaposto bando figlio" per ogni campo ripetibile, con la
+sua `etichetta`; anche il menu `/` li divide in "Bando genitore" e "Bando
+figlio". Un segnaposto già presente nel testo resta usabile e porta il segno
+"già usata" con il numero di volte. Un solo documento
 per richiesta, qualunque sia il numero di elementi.
 
 Gli elementi si impaginano in due modi, anche insieme nello stesso modello:
 
-- una **sezione ripetuta**: il gestore sceglie per la sezione "ripeti per ogni
-  elemento"; nel PDF la sezione intera (testo, elenchi, tabelle) esce una volta
-  per elemento, nell'ordine dei dati, al posto in cui sta nel documento. Serve
-  per esempio a scrivere un articolo per tematica;
-- una **riga di tabella ripetuta**: il gestore scrive una riga e la marca
-  "ripeti per ogni elemento"; nel PDF la riga esce una volta per elemento,
-  nell'ordine dei dati. Le altre righe della tabella sono fisse (per esempio un
-  totale).
+- la **sezione bando figlio** (sezione ripetuta, `ripeti_per`): il gestore
+  sceglie per la sezione il tipo "Sezione bando figlio"; nel PDF la sezione
+  intera (testo, elenchi, tabelle) esce una volta per elemento, nell'ordine dei
+  dati, al posto in cui sta nel documento. Serve per esempio a scrivere un
+  articolo per tematica. Ne è ammessa **una** per campo ripetibile: è quella
+  che si ripete. Le altre sono sezioni bando genitore ed escono una volta;
+- una **riga di tabella ripetuta**, in una sezione bando genitore: inserendo
+  una tabella il gestore sceglie "Tabella fissa" o "Tabella con riga ripetuta
+  per ogni bando figlio", e può cambiare ogni riga fra "Riga fissa" e "Riga
+  ripetuta per ogni bando figlio"; nel PDF la riga ripetuta esce una volta per
+  elemento, nell'ordine dei dati. Le altre righe della tabella sono fisse (per
+  esempio un totale). Nell'editor la riga ripetuta è evidenziata e porta la
+  scritta "per ogni bando figlio".
 
 Nella sezione o nella riga ripetuta i segnaposti si riferiscono all'elemento:
 
@@ -552,6 +560,7 @@ Regole controllate prima della pubblicazione:
   sul loro campo, e lì non vanno segnaposti del padre: uscirebbero uguali in
   ogni copia, e vanno in una sezione o in una riga fissa;
 - in una sezione ripetuta non si mette una riga di tabella ripetuta;
+- una sola sezione ripetuta (bando figlio) per campo ripetibile;
 - `{{articolazioni}}` da solo non è un segnaposto: una lista non si stampa
   com'è;
 - un modello multiplo deve avere, per ogni campo ripetibile, almeno una sezione
@@ -559,8 +568,9 @@ Regole controllate prima della pubblicazione:
 - nella stessa tabella una sola riga ripetuta per campo; in tabelle diverse si
   può, e il builder lo segnala come avviso.
 
-L'anteprima della bozza mostra due elementi d'esempio, così si vede la
-ripetizione; l'editor mostra la sezione ripetuta una volta, con il bordo a
+L'anteprima della bozza mostra due elementi d'esempio, (1) e (2), così si vede
+la ripetizione, e una nota sopra il PDF dice quale sezione e quali tabelle si
+ripetono; l'editor mostra la sezione ripetuta una volta, con il bordo a
 tratti, e misura i fogli su una copia.
 
 ## Esempi completi
