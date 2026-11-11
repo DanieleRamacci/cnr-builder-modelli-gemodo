@@ -332,8 +332,9 @@ bando; la tematica e' spesso un articolo di testo.
       test in `modello-anteprima.component.spec.ts`.
 - [x] T054 Documentazione: `docs/contratto-dati.md`, `docs/formato-documentale.md`,
       `docs/architettura.md`, `docs/casi/geban.md`; `npm run docs:sync`.
-- [ ] T055 Nota di deploy: la migrazione 0032 parte all'avvio del backend
+- [x] T055 Nota di deploy: la migrazione 0032 parte all'avvio del backend
       (solo una colonna facoltativa, nessun dato toccato).
+      *2026-11-11: testo consegnato all'utente insieme a quello della 016.*
 
 ---
 

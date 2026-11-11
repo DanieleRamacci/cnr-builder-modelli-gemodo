@@ -56,8 +56,9 @@ description: "Task list per 016 - Controlli sul testo del modello e sui dati ric
 - [x] T017 `docs/formato-documentale.md`: cos'e' un'etichetta valida.
 - [x] T018 Suite complete backend e frontend, build. *2026-11-11: backend 643
       passati su Postgres reale, frontend 250, build di produzione ok.*
-- [ ] T019 Nota di deploy: nessuna migrazione. Avviso per GEBAN: un valore con
+- [x] T019 Nota di deploy: nessuna migrazione. Avviso per GEBAN: un valore con
       caratteri non stampabili ora e' un errore di validazione.
+      *2026-11-11: testo consegnato all'utente.*
 - [ ] T020 "Data e Firma" (FR-008): leggere il testo della sezione nel modello
       del bando 2026/TI/4 e correggere la causa. *2026-11-11: escluse con prove
       sul renderer l'ultima riga giustificata allargata, la riga prima di un a
