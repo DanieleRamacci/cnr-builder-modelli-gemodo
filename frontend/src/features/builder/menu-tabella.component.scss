@@ -1,0 +1,35 @@
+:host {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+}
+
+.menu-tabella {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  border: 1px solid #c5ced8;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
+
+  button {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    border: 0;
+    background: none;
+    text-align: left;
+
+    &:hover,
+    &:focus-visible {
+      background: #e8f1fb;
+    }
+
+    small {
+      color: #5c6f82;
+    }
+  }
+}

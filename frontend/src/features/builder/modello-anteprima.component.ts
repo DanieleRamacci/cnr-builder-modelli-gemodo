@@ -20,6 +20,7 @@ import { ProfiloService } from '../../app/auth/profilo.service';
 import { ApiClient } from '../../shared/api-client';
 import { AnteprimaPdfComponent } from './anteprima-pdf.component';
 import type { VoceSegnaposto } from './menu-segnaposto.component';
+import { MenuTabellaComponent } from './menu-tabella.component';
 import { CorniceAnteprimaComponent } from './cornice-anteprima.component';
 import { NOMI_MASCHERE, urlCornice, type CorniceModello } from './cornice.model';
 import {
@@ -167,7 +168,13 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
  */
 @Component({
   standalone: true,
-  imports: [RouterLink, AnteprimaPdfComponent, EditorSezioneComponent, CorniceAnteprimaComponent],
+  imports: [
+    RouterLink,
+    AnteprimaPdfComponent,
+    EditorSezioneComponent,
+    CorniceAnteprimaComponent,
+    MenuTabellaComponent,
+  ],
   host: {
     // Annulla e ripeti anche quando il fuoco e' su un pulsante della toolbar.
     '(document:keydown)': 'tastoDocumento($event)',
@@ -506,34 +513,7 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
             ⊞
           </button>
           @if (menuTabella() && multiplo()) {
-            <span class="menu-tabella" role="menu" data-menu-tabella>
-              <button
-                type="button"
-                role="menuitem"
-                data-tabella-fissa
-                (mousedown)="$event.preventDefault()"
-                (click)="inserisciTabella(null)"
-              >
-                <strong>Tabella fissa</strong>
-                <small>Esce com'è, una volta: dati del bando genitore.</small>
-              </button>
-              @for (gruppo of gruppiRipetibili(); track gruppo.codice) {
-                <button
-                  type="button"
-                  role="menuitem"
-                  [attr.data-tabella-ripetuta]="gruppo.codice"
-                  (mousedown)="$event.preventDefault()"
-                  (click)="inserisciTabella(gruppo.codice)"
-                >
-                  <strong>Tabella con riga ripetuta per ogni bando figlio</strong>
-                  <small>
-                    La riga sotto l'intestazione esce una volta per ogni sottobando ({{
-                      gruppo.etichetta
-                    }}).
-                  </small>
-                </button>
-              }
-            </span>
+            <app-menu-tabella [gruppi]="gruppiRipetibili()" (scelta)="inserisciTabella($event)" />
           }
         </span>
         @if (tabellaAttiva(); as tabella) {
