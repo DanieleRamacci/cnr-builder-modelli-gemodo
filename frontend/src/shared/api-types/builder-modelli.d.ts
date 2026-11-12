@@ -131,7 +131,7 @@ export interface paths {
         post?: never;
         /**
          * Elimina un modello; lo storico e i PDF gia' prodotti restano
-         * @description 010 T105: un modello che non ha mai generato documenti viene cancellato con le sue versioni; uno che ne ha generati resta in stato ELIMINATO, con le versioni pubblicate archiviate, perche' quei documenti devono poter dire da quale versione sono nati. In entrambi i casi l'audit del modello resta, e l'evento MODELLO_ELIMINATO dice quale dei due e' avvenuto.
+         * @description 010 T105: un modello che non ha mai generato documenti viene cancellato con le sue versioni; uno che ne ha generati resta in stato ELIMINATO, con le versioni pubblicate archiviate, perche' quei documenti devono poter dire da quale versione sono nati. In entrambi i casi l'audit del modello resta, e l'evento MODELLO_ELIMINATO dice quale dei due e' avvenuto. 018: un modello con edizioni collegate non eliminate (per esempio l'inglese) non si elimina: 409 MODELLO_HA_EDIZIONI_COLLEGATE con le edizioni in `dettagli`.
          */
         delete: operations["eliminaModello"];
         options?: never;
@@ -654,6 +654,16 @@ export interface components {
             created_at: string;
             /** @description Dimensioni salvate sul modello ma non piu' dichiarate dalla foglia live. */
             dimensioni_non_disponibili: string[];
+            /** @description 018: le edizioni collegate non eliminate (per esempio l'inglese). Il builder porta a quella esistente invece di proporre di ricrearla. */
+            edizioni_derivate?: {
+                /** Format: uuid */
+                id: string;
+                codice: string;
+                nome: string;
+                dimensioni: {
+                    [key: string]: string;
+                };
+            }[];
             versioni: components["schemas"]["VersioneDettaglio"][];
         };
         /** @description percorso_categorizzazione XOR codice_categoria (+ codice_tipologia opzionale se il percorso e' altrimenti ambiguo) - vedi verifica_selezione in backend/app/builder/schemas.py. */
@@ -832,6 +842,10 @@ export interface components {
         Errore: {
             codice: string;
             messaggio: string;
+            /** @description Elementi del rifiuto, per esempio le violazioni del documento o le edizioni collegate */
+            dettagli?: {
+                [key: string]: unknown;
+            }[];
         };
         /** @description Un nodo dell'albero, a qualunque livello. Ha SEMPRE `codice` e `descrizione`; ha POI o `figli` (per scendere di un altro livello, stesso schema ricorsivo) o `campi` (se e' un nodo foglia) - mai entrambi, mai nessuno dei due. Il numero di livelli non e' fissato dal contratto: per `BANDO_CONCORSO` sono due (tipologia, poi profilo), un altro tipo documento potrebbe averne uno solo, tre o piu' - vedi il secondo esempio (`ALTRO_TIPO_DOCUMENTO_ESEMPIO`, tre livelli) qui sopra. `figli`/`campi` restano le uniche chiavi strutturali fisse (necessarie per un parsing ricorsivo deterministico lato GEMODO, indipendentemente da quanti livelli ci sono); il nome concettuale di ciascun livello (tipologia, profilo, o qualunque cosa abbia senso per il vostro dominio) e' invece libero e va nel campo `tipo_livello` sotto - puramente informativo, non usato per il parsing. */
         NodoCategorizzazione: {
@@ -1313,6 +1327,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Il modello ha edizioni collegate non eliminate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Errore"];
+                };
+            };
         };
     };
     getStoricoModello: {

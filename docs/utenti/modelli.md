@@ -49,7 +49,8 @@ L'editor mostra il documento come apparirà nel PDF.
 - **Segnaposto**: scrivendo `/` nel testo si apre il menu dei segnaposto. Si
   scorre con le frecce, si inserisce con Invio, si chiude con Esc. Il pannello
   *Segnaposto* elenca tutti i campi disponibili, con la ricerca. Si possono usare
-  solo i campi del modello.
+  solo i campi del modello. I gruppi di segnaposto si chiudono e si riaprono
+  con la freccetta accanto al titolo.
 - **Stile del blocco**: titolo, paragrafo, elenco, allineamento, grassetto e
   corsivo.
 - **Interruzione di pagina**: forza l'inizio di una nuova pagina.
@@ -84,7 +85,9 @@ si crea e si pubblica una nuova versione.
 - **Crea versione inglese**, in alto nell'editor del modello italiano, crea
   l'**edizione inglese collegata**: stesso testo e stessi campi, da tradurre,
   in bozza. È lo stesso di *Altre azioni → Crea modello derivato* con l'inglese
-  già scelto. Il sistema esterno genera italiano e inglese insieme e trova
+  già scelto. Se l'edizione inglese esiste già, al suo posto c'è **Edizione
+  inglese già creata → Vai**, che la apre. Il sistema esterno genera italiano e
+  inglese insieme e trova
   l'inglese attraverso il modello italiano: va pubblicata anche l'edizione
   inglese, e deve essere dello stesso tipo (bando singolo o multiplo). Un
   modello inglese creato a sé, senza il collegamento, non viene abbinato.

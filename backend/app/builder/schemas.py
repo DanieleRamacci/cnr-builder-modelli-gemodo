@@ -387,11 +387,23 @@ class VersioneDettaglioResponse(VersioneResponse):
     campi: list[CampoVersioneResponse]
 
 
+class EdizioneCollegataResponse(BaseModel):
+    """Un'edizione derivata da questo modello, per esempio l'inglese (018)."""
+
+    id: uuid.UUID
+    codice: str
+    nome: str
+    dimensioni: dict[str, str]
+
+
 class ModelloDettaglioResponse(ModelloResponse):
     codice_contesto: str
     integrazione_id: uuid.UUID | None
     created_at: datetime
     dimensioni_non_disponibili: list[str] = Field(default_factory=list)
+    # 018: le edizioni collegate non eliminate. Il builder ci porta invece di
+    # proporre di crearne una che esiste gia'.
+    edizioni_derivate: list[EdizioneCollegataResponse] = Field(default_factory=list)
     versioni: list[VersioneDettaglioResponse]
 
 

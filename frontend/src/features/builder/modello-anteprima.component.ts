@@ -209,7 +209,16 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
              lungo, ha bisogno del posto (riscontro del 2026-10-05). -->
         <!-- 018: la versione inglese e' l'azione che serve di piu' dopo la
              pubblicazione; e' "Crea modello derivato" con l'inglese gia' scelto. -->
-        @if (puoCreareInglese()) {
+        @if (edizioneInglese(); as inglese) {
+          <a
+            class="btn btn-sm btn-outline-primary"
+            data-vai-inglese
+            title="L'edizione inglese di questo modello esiste gia': si apre quella"
+            [routerLink]="['/modelli', inglese.id, 'builder']"
+          >
+            Edizione inglese già creata → Vai
+          </a>
+        } @else if (puoCreareInglese()) {
           <button
             type="button"
             class="btn btn-sm btn-outline-primary"
@@ -1092,50 +1101,53 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                 versione.
               </p>
 
-              <h2 data-titolo-segnaposto>
-                {{ multiplo() ? 'Segnaposto bando genitore' : 'Segnaposto' }}
-              </h2>
-              @if (!corrente()?.campi?.length) {
-                <p class="vuoto-sezioni">Questa versione non ha campi.</p>
-              } @else if (campiSegnaposto().length === 0) {
-                <p class="vuoto-sezioni">Nessun segnaposto trovato.</p>
-              }
-              @for (campo of campiSegnaposto(); track campo.codice + campo.lingua) {
-                <button
-                  type="button"
-                  class="campo"
-                  [attr.data-placeholder]="campo.codice"
-                  draggable="true"
-                  [class.usata]="!!usiEtichette().get(campo.codice)"
-                  [disabled]="!sezioni()?.modificabile || !sezioneAttiva() || salvandoSezioni()"
-                  (dragstart)="iniziaTrascinamento($event, campo)"
-                  (click)="inserisciPlaceholderAttivo(campo)"
-                >
-                  <span class="drag-handle" aria-hidden="true">⠿</span>
-                  <span class="campo-copy">
-                    <span class="riga">
-                      <span class="token">{{ campo.codice }}</span>
-                      <span class="tipo">{{ campo.tipo }}</span>
+              <!-- 018: richiudibile con la freccetta, come il gruppo del bando figlio. -->
+              <details class="gruppo-segnaposto" data-gruppo-genitore open>
+                <summary data-titolo-segnaposto>
+                  {{ multiplo() ? 'Segnaposto bando genitore' : 'Segnaposto' }}
+                </summary>
+                @if (!corrente()?.campi?.length) {
+                  <p class="vuoto-sezioni">Questa versione non ha campi.</p>
+                } @else if (campiSegnaposto().length === 0) {
+                  <p class="vuoto-sezioni">Nessun segnaposto trovato.</p>
+                }
+                @for (campo of campiSegnaposto(); track campo.codice + campo.lingua) {
+                  <button
+                    type="button"
+                    class="campo"
+                    [attr.data-placeholder]="campo.codice"
+                    draggable="true"
+                    [class.usata]="!!usiEtichette().get(campo.codice)"
+                    [disabled]="!sezioni()?.modificabile || !sezioneAttiva() || salvandoSezioni()"
+                    (dragstart)="iniziaTrascinamento($event, campo)"
+                    (click)="inserisciPlaceholderAttivo(campo)"
+                  >
+                    <span class="drag-handle" aria-hidden="true">⠿</span>
+                    <span class="campo-copy">
+                      <span class="riga">
+                        <span class="token">{{ campo.codice }}</span>
+                        <span class="tipo">{{ campo.tipo }}</span>
+                      </span>
+                      <span class="etichetta">{{ campo.etichetta }}</span>
+                      <span class="riga">
+                        @if (campo.lingua) {
+                          <span class="lingua">{{ campo.lingua }}</span>
+                        }
+                        @if (campo.obbligatorio) {
+                          <span class="pill">obbligatorio</span>
+                        }
+                        @if (usiEtichette().get(campo.codice); as volte) {
+                          <span class="pill pill-usata" data-usata>
+                            ✓ già usata{{ volte > 1 ? ' ' + volte + ' volte' : '' }}
+                          </span>
+                        }
+                      </span>
                     </span>
-                    <span class="etichetta">{{ campo.etichetta }}</span>
-                    <span class="riga">
-                      @if (campo.lingua) {
-                        <span class="lingua">{{ campo.lingua }}</span>
-                      }
-                      @if (campo.obbligatorio) {
-                        <span class="pill">obbligatorio</span>
-                      }
-                      @if (usiEtichette().get(campo.codice); as volte) {
-                        <span class="pill pill-usata" data-usata>
-                          ✓ già usata{{ volte > 1 ? ' ' + volte + ' volte' : '' }}
-                        </span>
-                      }
-                    </span>
-                  </span>
-                </button>
-              }
+                  </button>
+                }
+              </details>
               @for (gruppo of gruppiSegnaposto(); track gruppo.codice) {
-                <details class="gruppo-multiplo" data-gruppo-multiplo open>
+                <details class="gruppo-segnaposto gruppo-multiplo" data-gruppo-multiplo open>
                   <summary data-titolo-segnaposto-figlio>
                     Segnaposto bando figlio
                     <span class="badge-multiplo">{{ gruppo.etichetta }}</span>
@@ -1997,6 +2009,11 @@ export class ModelloAnteprimaComponent {
     const m = this.modello();
     return !!m && !m.derivato_da_modello_id && this.candidatiDerivazione().length > 0;
   }
+
+  /** L'edizione inglese gia' collegata a questo modello, se c'e' (018). */
+  protected readonly edizioneInglese = computed(
+    () => this.modello()?.edizioni_derivate?.find((e) => e.dimensioni['lingua'] === 'EN') ?? null,
+  );
 
   /** L'inglese e' fra le lingue in cui si puo' derivare questo modello (018). */
   protected puoCreareInglese(): boolean {

@@ -59,6 +59,7 @@ export const routes: Routes = [
   { path: 'builder', pathMatch: 'full', redirectTo: 'contesti' },
   {
     path: 'modelli/:modelId/storico',
+    data: { nuovaPaginaPerParametri: true },
     canActivate: [adminGuard],
     loadComponent: () =>
       import('../features/builder/storico-modello.component').then(
@@ -67,6 +68,7 @@ export const routes: Routes = [
   },
   {
     path: 'modelli/:modelId/builder',
+    data: { nuovaPaginaPerParametri: true },
     loadComponent: () =>
       import('../features/builder/modello-anteprima.component').then(
         (m) => m.ModelloAnteprimaComponent,

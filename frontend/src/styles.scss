@@ -459,3 +459,40 @@
     margin-left: 0;
   }
 }
+
+// Gruppi di segnaposto nella colonna di destra del builder (018): si chiudono
+// e si riaprono con la freccetta. Globale e non nello stile della pagina del
+// builder, che e' al limite del budget per componente (16 kB).
+.gruppo-segnaposto > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 6px;
+  color: var(--td-ink-500, #5c6f82);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  list-style: none;
+  cursor: pointer;
+}
+
+.gruppo-segnaposto > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gruppo-segnaposto > summary::before {
+  content: '▾';
+  font-size: 16px;
+  transition: transform 0.15s;
+}
+
+.gruppo-segnaposto:not([open]) > summary::before {
+  transform: rotate(-90deg);
+}
+
+.gruppo-multiplo {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 2px solid #0066cc;
+}

@@ -38,3 +38,9 @@
       con la nota della variante; eliminazione bloccata (409); seconda sezione
       bando figlio rifiutata; tre modelli di verifica eliminati (204). Resta una
       generazione `verifica-018-1794492355` nel registro.
+- [x] T013 FR-008: `edizioni_derivate` nel dettaglio (backend, contratto 0.17.0,
+      tipi rigenerati); "Edizione inglese gia' creata → Vai"; `RiusoRotte`
+      (`frontend/src/app/riuso-rotte.ts`) ricrea le pagine del modello quando
+      cambia l'id. Test backend e frontend.
+- [x] T014 FR-009: gruppi di segnaposto in `<details>` con freccetta; stile
+      globale in `styles.scss` (la pagina del builder e' al limite di 16 kB).

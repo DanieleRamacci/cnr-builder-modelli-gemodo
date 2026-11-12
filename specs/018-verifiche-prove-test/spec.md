@@ -113,6 +113,14 @@ sezioni delle 18 versioni, gli storici e il registro attivita' da novembre.
 - **FR-006**: Un modello con edizioni collegate non eliminate non si elimina:
   409 `MODELLO_HA_EDIZIONI_COLLEGATE` con le edizioni in `dettagli`, e l'elenco
   le nomina (decisione 2026-11-12).
+- **FR-008**: Se l'edizione inglese esiste gia', al posto di "Crea versione
+  inglese" c'e' **Edizione inglese gia' creata → Vai**, che la apre (richiesta
+  2026-11-12, dopo l'errore "Esiste gia' un'edizione derivata"). Il dettaglio
+  del modello espone `edizioni_derivate` (contratto 002 0.17.0). Passando da un
+  modello all'altro la pagina si ricrea: prima l'indirizzo cambiava ma restava
+  il modello di prima (anche dopo "Crea variante").
+- **FR-009**: I gruppi di segnaposto della colonna di destra (genitore e figlio)
+  si chiudono e si riaprono con una freccetta visibile.
 - **FR-007**: Pulsante **Crea versione inglese** in evidenza nell'editor: stesso
   flusso di "Crea modello derivato" con l'inglese gia' scelto. **Crea variante**
   resta com'e', messa da parte in fondo ad "Altre azioni" (decisione

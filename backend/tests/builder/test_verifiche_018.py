@@ -134,3 +134,22 @@ def test_un_modello_con_edizioni_collegate_non_si_elimina(builder_client, catalo
 
     assert builder_client.delete(f"/api/v1/builder/modelli/{inglese['id']}").status_code == 204
     assert builder_client.delete(f"/api/v1/builder/modelli/{italiano['id']}").status_code == 204
+
+
+@pytest.mark.integration
+def test_il_dettaglio_elenca_le_edizioni_collegate_vive(builder_client, catalogo_esterno):
+    """Il builder porta all'edizione inglese che esiste invece di proporre di ricrearla."""
+    italiano = _crea_modello(builder_client, codice="dettaglio-018", lingua="IT")
+    _crea_versione(builder_client, italiano["id"])
+    assert builder_client.get(f"/api/v1/builder/modelli/{italiano['id']}").json()["edizioni_derivate"] == []
+
+    inglese = builder_client.post(
+        f"/api/v1/builder/modelli/{italiano['id']}/edizioni-derivate", json={"lingua": "EN"},
+    ).json()
+    dettaglio = builder_client.get(f"/api/v1/builder/modelli/{italiano['id']}").json()
+    assert dettaglio["edizioni_derivate"] == [{
+        "id": inglese["id"], "codice": inglese["codice"], "nome": inglese["nome"], "dimensioni": {"lingua": "EN"},
+    }]
+
+    assert builder_client.delete(f"/api/v1/builder/modelli/{inglese['id']}").status_code == 204
+    assert builder_client.get(f"/api/v1/builder/modelli/{italiano['id']}").json()["edizioni_derivate"] == []

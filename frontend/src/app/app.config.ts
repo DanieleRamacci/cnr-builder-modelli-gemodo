@@ -1,9 +1,10 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, RouteReuseStrategy } from '@angular/router';
 import { provideDesignAngularKit } from 'design-angular-kit';
 
 import { provideKeycloakAuth } from './auth/keycloak.providers';
 import { routes } from './app.routes';
+import { RiusoRotte } from './riuso-rotte';
 import { RUNTIME_CONFIG, type RuntimeConfig } from './runtime-config';
 
 // A factory, not a static constant: Keycloak needs the issuer/client id from
@@ -14,6 +15,7 @@ export function buildAppConfig(runtimeConfig: RuntimeConfig): ApplicationConfig 
     providers: [
       provideBrowserGlobalErrorListeners(),
       provideRouter(routes),
+      { provide: RouteReuseStrategy, useClass: RiusoRotte },
       provideDesignAngularKit(),
       { provide: RUNTIME_CONFIG, useValue: runtimeConfig },
       ...provideKeycloakAuth(runtimeConfig),

@@ -135,6 +135,11 @@ def dettaglio_modello(
         integrazione_id=modello.tipo_documento.integrazione_id,
         created_at=modello.created_at,
         dimensioni_non_disponibili=service.dimensioni_non_disponibili(modello),
+        edizioni_derivate=[
+            {"id": e.id, "codice": e.codice, "nome": e.nome, "dimensioni": e.dimensioni}
+            for e in sorted(modello.edizioni_derivate, key=lambda e: e.codice)
+            if e.stato != "ELIMINATO"
+        ],
         versioni=[
             VersioneDettaglioResponse(
                 **_versione_response(v).model_dump(),

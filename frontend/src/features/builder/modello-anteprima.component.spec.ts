@@ -1020,6 +1020,40 @@ describe('2b ridotta: anteprima modello', () => {
     verifica(http);
   });
 
+  it('018: with an English edition already there, the button opens it instead of creating another', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush({
+      ...dettaglio,
+      edizioni_derivate: [
+        { id: 'inglese', codice: 'MODEL-EN', nome: 'Modello - EN', dimensioni: { lingua: 'EN' } },
+      ],
+    });
+    flushSections(http);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-crea-inglese]')).toBeNull();
+    const vai = root.querySelector('[data-vai-inglese]') as HTMLAnchorElement;
+    expect(vai.textContent?.trim()).toBe('Edizione inglese già creata → Vai');
+    expect(vai.getAttribute('href')).toBe('/modelli/inglese/builder');
+    verifica(http);
+  });
+
+  it('018: the placeholder groups close and reopen with the arrow', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglio);
+    flushSections(http);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    const gruppo = root.querySelector('[data-gruppo-genitore]') as HTMLDetailsElement;
+    expect(gruppo.tagName).toBe('DETAILS');
+    expect(gruppo.open).toBe(true);
+    expect(gruppo.querySelector('summary')?.textContent?.trim()).toBe('Segnaposto');
+    expect(gruppo.querySelectorAll('.campo').length).toBeGreaterThan(0);
+    verifica(http);
+  });
+
   it('creates a variant from the builder editor and opens the new model', () => {
     const { fixture, http, root } = setup();
     const router = TestBed.inject(Router);
