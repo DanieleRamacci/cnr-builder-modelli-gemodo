@@ -250,6 +250,52 @@ describe('context models and lifecycle', () => {
     http.verify();
   });
 
+  it('018: keeps single and multiple models apart and marks a derived edition as such', () => {
+    // Il caso visto in test il 2026-11-12: un multiplo inglese in bozza e
+    // l'edizione inglese, pubblicata, di una variante italiana.
+    const { fixture, http } = setup();
+    const multiploEn = {
+      ...model,
+      id: 'multiplo-en',
+      codice: 'MULTIPLO-EN',
+      nome: 'Tecnologo - EN - bando multiplo',
+      multiplo: true,
+      lingua: 'EN',
+      dimensioni: { lingua: 'EN' },
+      derivato_da_modello_id: 'multiplo-it',
+    };
+    const edizioneVariante = {
+      ...model,
+      id: 'variante-en',
+      codice: 'VARIANTE-EN',
+      nome: 'Tecnologo - EN',
+      variante: 'VARIANTE_1',
+      nota: 'Senza prova preselettiva',
+      lingua: 'EN',
+      dimensioni: { lingua: 'EN' },
+      derivato_da_modello_id: 'variante-it-eliminata',
+      versioni: [{ ...version, stato: 'PUBBLICATO' }],
+    };
+    http
+      .expectOne((r) => r.url === '/api/v1/builder/modelli')
+      .flush([edizioneVariante, multiploEn]);
+    fixture.detectChanges();
+
+    const righe = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'));
+    const riga = (codice: string) => righe.find((r) => r.getAttribute('data-codice') === codice)!;
+    // Due gruppi distinti: il multiplo non fa da "padre" all'edizione singola.
+    expect(riga('MULTIPLO-EN').classList).not.toContain('riga-variante');
+    expect(righe.indexOf(riga('VARIANTE-EN'))).toBeLessThan(righe.indexOf(riga('MULTIPLO-EN')));
+    expect(riga('VARIANTE-EN').querySelector('[data-edizione-derivata]')?.textContent?.trim()).toBe(
+      'edizione EN',
+    );
+    expect(riga('MULTIPLO-EN').querySelector('[data-edizione-derivata]')?.textContent?.trim()).toBe(
+      'edizione EN',
+    );
+    expect(riga('VARIANTE-EN').textContent).toContain('Senza prova preselettiva');
+    http.verify();
+  });
+
   it('refuses a context in the URL that the backend did not authorize, without querying models', () => {
     const { fixture, http } = setup(['geban'], 'estraneo');
     fixture.detectChanges();

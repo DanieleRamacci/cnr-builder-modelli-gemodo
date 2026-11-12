@@ -285,8 +285,20 @@
                         >{{ model.nome }}</a
                       >
                     </div>
-                    @if (model.variante !== 'STANDARD' || etichetteDimensioni(model).length) {
+                    @if (
+                      model.variante !== 'STANDARD' ||
+                      etichetteDimensioni(model).length ||
+                      model.derivato_da_modello_id
+                    ) {
                       <div class="riga-dettagli">
+                        @if (edizioneDerivata(model); as edizione) {
+                          <span
+                            class="badge-edizione"
+                            data-edizione-derivata
+                            title="Edizione collegata a un altro modello: stesso testo in un'altra lingua o livello"
+                            >{{ edizione }}</span
+                          >
+                        }
                         @if (model.variante !== 'STANDARD') {
                           <span class="badge-variante">variante</span>
                           <span class="variante-nota">{{

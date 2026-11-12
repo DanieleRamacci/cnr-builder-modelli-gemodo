@@ -128,10 +128,14 @@ export class IntegrazioniManagerComponent {
   protected readonly gruppiModelli = computed(() => {
     const gruppi = new Map<string, Model[]>();
     for (const model of this.visibili()) {
+      // 018: singolo e multiplo sono modelli distinti (014 FR-009a). Senza
+      // `multiplo` nella chiave un multiplo STANDARD in bozza faceva da "padre"
+      // a un'edizione singola pubblicata, che compariva come sua variante.
       const chiave = JSON.stringify([
         model.codice_tipo_documento,
         model.percorso_categorizzazione,
         Object.entries(model.dimensioni ?? {}).sort(),
+        !!model.multiplo,
       ]);
       gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), model]);
     }
@@ -155,6 +159,23 @@ export class IntegrazioniManagerComponent {
    * lingua che non ha mai avuto (011 FR-006: nessun valore implicito di
    * ripiego). Un modello senza dimensioni non mostra nulla.
    */
+  /**
+   * L'edizione derivata (altra lingua o livello) di un modello: si dice da
+   * quale dimensione viene, cosi' non si confonde con una variante (018).
+   */
+  protected edizioneDerivata(model: Model): string | null {
+    if (!model.derivato_da_modello_id) return null;
+    const origine = this.visibili().find((m) => m.id === model.derivato_da_modello_id);
+    const lingua = model.dimensioni?.['lingua'];
+    const diversa = origine
+      ? Object.entries(model.dimensioni ?? {}).find(
+          ([nome, valore]) => origine.dimensioni?.[nome] !== valore,
+        )
+      : null;
+    const valore = diversa ? diversa[1] : lingua;
+    return valore ? `edizione ${valore}` : 'edizione derivata';
+  }
+
   protected etichetteDimensioni(model: Model): string[] {
     return Object.entries(model.dimensioni ?? {})
       .filter(([, valore]) => !!valore)

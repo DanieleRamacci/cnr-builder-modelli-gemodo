@@ -45,3 +45,23 @@ def test_un_bando_inglese_trova_il_modello_anche_con_la_sigla_eng(builder_client
 
     sconosciuta = builder_client.get(CATALOGO + "&lingua=FR")
     assert sconosciuta.status_code == 400
+
+
+@pytest.mark.integration
+def test_l_edizione_inglese_di_una_variante_ne_porta_la_descrizione(builder_client, catalogo_esterno):
+    """In test l'edizione inglese di una variante compariva come "variante - descrizione non indicata"."""
+    base = _crea_modello(builder_client, codice="variante-018", lingua="IT")
+    _crea_versione(builder_client, base["id"])
+    variante = builder_client.post(
+        f"/api/v1/builder/modelli/{base['id']}/varianti", json={"nota": "Senza prova preselettiva"},
+    )
+    assert variante.status_code == 201, variante.text
+
+    inglese = builder_client.post(
+        f"/api/v1/builder/modelli/{variante.json()['id']}/edizioni-derivate", json={"lingua": "EN"},
+    )
+
+    assert inglese.status_code == 201, inglese.text
+    assert inglese.json()["variante"] == variante.json()["variante"]
+    assert inglese.json()["nota"] == "Senza prova preselettiva"
+    assert inglese.json()["derivato_da_modello_id"] == variante.json()["id"]

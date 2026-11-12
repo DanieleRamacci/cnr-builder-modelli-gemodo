@@ -821,6 +821,10 @@ class BuilderService:
             codice_tipologia=origine.codice_tipologia,
             percorso_categorizzazione=list(origine.percorso_categorizzazione),
             variante=origine.variante,
+            # 018: l'edizione di una variante e' la stessa variante in un'altra
+            # lingua: ne porta la descrizione, altrimenti l'elenco la mostrava
+            # come "variante - descrizione non indicata".
+            nota=origine.nota,
             dimensioni=dimensioni_derivate,
             derivato_da_modello_id=origine.id,
             multiplo=origine.multiplo,

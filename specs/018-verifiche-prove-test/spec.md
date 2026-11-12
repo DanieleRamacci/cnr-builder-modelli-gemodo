@@ -53,14 +53,63 @@ riportate dall'utente il 2026-11-12:
   (`_identita_modello`). Il suffisso garantisce l'unicita' anche rispetto ai
   modelli eliminati, che tengono il codice. Proposta in FR-003.
 
+## Verifica sui dati di test (2026-11-12, token dell'utente, sola lettura)
+
+Scaricati in sola lettura da `dev-gemodo`: 19 modelli del contesto `geban`, le
+sezioni delle 18 versioni, gli storici e il registro attivita' da novembre.
+
+- **1, lettera accentata: non e' un difetto del software.** Nel testo del
+  modello `c58b455f` (sezione-1) c'e' `{{numero_posti}}ù`: una "ù" scritta
+  subito dopo l'etichetta. Il PDF stampa il testo del modello. Va corretto il
+  modello.
+- **4, variante "spostata": ricostruita dal registro (ore UTC).**
+  - 10:19 la collega porta in revisione `aa242142`, "Direttori - Tecnologo -
+    IT - VARIANTE_1" (del 2026-10-07);
+  - 10:20 "Crea variante" su `aa242142`: nasce `841f2d77`, IT VARIANTE_2 (una
+    copia italiana, non inglese), pubblicata alle 10:23 ed eliminata alle 10:38;
+  - 10:22 "Crea modello derivato" con lingua EN su `aa242142`: nasce `f6116d27`,
+    EN, che **eredita VARIANTE_1** dall'origine; pubblicata alle 10:34;
+  - 10:39 edizione EN del multiplo italiano `fbd9e25d`: nasce `d7ecc4af`, EN
+    multiplo, **ancora in bozza**;
+  - 10:43 elimina `aa242142`: l'edizione EN `f6116d27` resta senza origine;
+  - 10:45 crea `bb5780c6`, "Direttori - Ricercatore - EN", modello inglese a
+    se', e lo pubblica.
+
+  L'elenco raggruppava per categorizzazione e dimensioni **ma non per
+  singolo/multiplo**: `d7ecc4af` (EN, multiplo, STANDARD, bozza) faceva da capo
+  gruppo e `f6116d27` (EN, singolo, VARIANTE_1, pubblicato) compariva sotto come
+  "variante - descrizione non indicata". E' esattamente "il pubblicato spostato
+  come variante in inglese, e il padre in bozza in inglese". Nessun modello e'
+  stato modificato: era la presentazione.
+- **3 e 5, modello inglese non proposto da GEBAN.** Il registro mostra che
+  GEBAN genera **italiano e inglese insieme** (stesso istante) e che le
+  generazioni in inglese di novembre usano tutte `eb1cfe7d` EN, **edizione
+  derivata** di `27778860` IT, generato nello stesso istante. GEBAN quindi trova
+  l'edizione inglese collegata all'italiano (annidata in `edizioni_derivate` o
+  cercando con `EN`: il registro non dice quale, le letture del catalogo non si
+  registrano). Per il bando "Direttori - Tecnologo" (multiplo, generato alle
+  10:08 col multiplo italiano `fbd9e25d`) l'edizione inglese multipla
+  `d7ecc4af` e' **in bozza**, quindi non e' nel catalogo; `f6116d27` e' un bando
+  singolo e la sua origine e' eliminata. `bb5780c6` e' un modello inglese a se',
+  non collegato a un italiano. La sigla `ENG` (FR-001) **non era la causa**:
+  la correzione resta, perche' allinea il catalogo al discovery.
+- **Confusione fra "Crea variante" e "Crea modello derivato"**: la collega voleva
+  la versione inglese e ha usato prima "Crea variante", che fa una copia nella
+  stessa lingua.
+
 ## Requirements *(mandatory)*
 
 - **FR-001**: Il catalogo accetta `ENG`/`ITA` (anche minuscole) come `EN`/`IT`,
   in `lingua` e in `dimensione[lingua]`; una sigla sconosciuta resta un 400.
-- **FR-002**: [da verificare sui dati] Causa della lettera accentata; se e' un
-  carattere invisibile nel testo del modello, l'editor lo segnala o lo toglie.
+- **FR-002**: Lettera accentata: e' nel testo del modello (`{{numero_posti}}ù`),
+  da correggere nel modello; nessuna modifica al software.
 - **FR-003**: [da decidere con l'utente] Codice leggibile: slug + 8 cifre
   esadecimali al posto di 32, solo per i modelli nuovi.
-- **FR-004**: [da verificare sui dati] Variante inglese: ricostruire cosa e'
-  successo nel contesto `geban` di test e, se l'elenco confonde, mostrare
-  l'edizione derivata con "edizione inglese di ..." invece che come variante.
+- **FR-004**: L'elenco dei modelli separa singolo e multiplo, e un'edizione
+  derivata porta l'etichetta "edizione EN" (o del valore che cambia).
+- **FR-005**: L'edizione derivata di una variante ne eredita la descrizione.
+- **FR-006**: [da decidere] Eliminare un modello che ha edizioni derivate vive:
+  oggi le lascia senza origine. Bloccare, avvisare o eliminarle insieme.
+- **FR-007**: [da decidere] Nomi delle azioni: "Crea variante" e "Crea modello
+  derivato" si confondono; proposta "Crea variante (stessa lingua)" e "Crea
+  edizione in un'altra lingua".
