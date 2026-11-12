@@ -30,3 +30,11 @@
       ottobre, pagina non toccata qui).
 - [x] T006 FR-003: 8 cifre nel codice; `_nuova_identita` evita i codici gia'
       assegnati nel tipo; test della collisione simulata.
+- [x] T012 Verifica su dev-gemodo dopo il deploy (2026-11-12, token dell'utente,
+      script in un passaggio con pulizia): contratto builder 0.16.0 servito;
+      `lingua=ENG` 200 come `EN`; `&nbsp;`/`&amp;` validi e assenti dal PDF
+      generato; `α ≥ ✓ <p>` -> `CARATTERE_NON_AMMESSO`; etichette scritte male
+      rifiutate e `{{ campo }}` accettato; codice con 8 cifre; versione inglese
+      con la nota della variante; eliminazione bloccata (409); seconda sezione
+      bando figlio rifiutata; tre modelli di verifica eliminati (204). Resta una
+      generazione `verifica-018-1794492355` nel registro.

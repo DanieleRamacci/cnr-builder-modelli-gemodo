@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-12
 
-**Status**: Implementata 2026-11-12, da provare in test
+**Status**: Implementata e verificata in test 2026-11-12
 
 **Input**: segnalazioni di una collega che ha provato GEMODO con GEBAN in test,
 riportate dall'utente il 2026-11-12:
