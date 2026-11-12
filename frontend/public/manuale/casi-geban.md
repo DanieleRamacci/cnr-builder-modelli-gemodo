@@ -108,7 +108,9 @@ GEBAN chiama GEMODO con il token ACE dell'utente che sta lavorando (client
     - rigenera a ogni correzione e conserva il PDF definitivo.
 
 Le edizioni in inglese sono annidate nel risultato del catalogo
-(`edizioni_derivate`); filtrando `lingua=EN` si ottengono al primo livello.
+(`edizioni_derivate`); filtrando `lingua=EN` si ottengono al primo livello. Dal
+2026-11-12 il catalogo accetta anche la sigla di GEBAN, `lingua=ENG` (prima
+rispondeva 400 e un bando inglese non trovava il modello).
 
 ## Policy delle dimensioni
 

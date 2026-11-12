@@ -98,7 +98,7 @@ GET /api/v1/catalogo/modelli?tipo_documento=<TIPO>&profilo=<CODICE>&dimensione[<
 | `profilo` | Codice del nodo del percorso con `tipo_livello: "profilo"`; se nessun nodo lo è, il codice della foglia. |
 | `codice_tipologia` | Codice del nodo del percorso con `tipo_livello: "tipologia"`, se esiste. |
 | `dimensione[<nome>]` | Valore di una dimensione, per esempio `dimensione[area_geografica]=NORD`. |
-| `lingua`, `livello_professionale` | Forme brevi per le dimensioni `lingua` e `livello_professionale`. |
+| `lingua`, `livello_professionale` | Forme brevi per le dimensioni `lingua` e `livello_professionale`. Per la lingua valgono `IT`/`EN` e anche `ITA`/`ENG`, maiuscole o minuscole, come nel discovery; vale anche per `dimensione[lingua]`. |
 | `data_riferimento` | Data alla quale il modello deve essere valido. |
 | `multiplo` | `true` per i documenti con elementi ripetuti (per esempio un bando con più articolazioni): restituisce solo i modelli multipli. Assente o `false`: solo i modelli singoli. Vedi [Campi ripetibili](contratto-dati.md#modello-singolo-e-modello-multiplo). |
 

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BeforeValidator
 
 from app.catalog.schemas import (
     CampiRichiestiResponse,
@@ -18,6 +20,19 @@ from app.common.security import PrincipalGEMODO, require_documenti_viewer
 router = APIRouter(prefix="/api/v1/catalogo", tags=["catalogo"])
 
 
+# 018: il discovery di GEBAN dichiara le lingue con tre lettere (`ENG`), e il
+# discovery le normalizza gia' a `EN` (`discovery/schemas.py`): i modelli sono
+# salvati cosi'. Il catalogo rifiutava `lingua=ENG` con un 400, e un bando
+# inglese non trovava mai il suo modello. Si accettano le stesse sigle.
+_SIGLE_LINGUA = {"IT": "IT", "ITA": "IT", "EN": "EN", "ENG": "EN"}
+
+
+def normalizza_lingua(valore: Any) -> Any:
+    if isinstance(valore, str):
+        return _SIGLE_LINGUA.get(valore.strip().upper(), valore)
+    return valore
+
+
 def _dimensioni_da_query(request: Request) -> dict[str, str]:
     dimensioni: dict[str, str] = {}
     for chiave, valore in request.query_params.multi_items():
@@ -27,6 +42,8 @@ def _dimensioni_da_query(request: Request) -> dict[str, str]:
         valore = valore.strip()
         if not nome or not valore:
             raise HTTPException(status_code=422, detail="Nome e valore della dimensione sono obbligatori")
+        if nome == "lingua":
+            valore = normalizza_lingua(valore)
         precedente = dimensioni.get(nome)
         if precedente is not None and precedente != valore:
             raise HTTPException(status_code=422, detail=f"Valori in conflitto per la dimensione '{nome}'")
@@ -40,7 +57,7 @@ def search_modelli(
     tipo_documento: str,
     profilo: str | None = None,
     codice_tipologia: str | None = None,
-    lingua: LinguaModello | None = None,
+    lingua: Annotated[LinguaModello | None, BeforeValidator(normalizza_lingua)] = None,
     livello_professionale: str | None = None,
     modalita: ModalitaCatalogo = ModalitaCatalogo.OPERATIVA,
     data_riferimento: date | None = None,
