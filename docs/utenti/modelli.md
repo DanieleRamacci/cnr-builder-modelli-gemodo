@@ -79,6 +79,22 @@ Una versione pubblicata **non cambia** se poi il sistema esterno modifica i
 propri campi: continua a chiedere i dati di quando è stata creata. Per adeguarla
 si crea e si pubblica una nuova versione.
 
+## 6. Versione inglese e varianti
+
+- **Crea versione inglese**, in alto nell'editor del modello italiano, crea
+  l'**edizione inglese collegata**: stesso testo e stessi campi, da tradurre,
+  in bozza. È lo stesso di *Altre azioni → Crea modello derivato* con l'inglese
+  già scelto. Il sistema esterno genera italiano e inglese insieme e trova
+  l'inglese attraverso il modello italiano: va pubblicata anche l'edizione
+  inglese, e deve essere dello stesso tipo (bando singolo o multiplo). Un
+  modello inglese creato a sé, senza il collegamento, non viene abbinato.
+- **Crea variante**, in fondo ad *Altre azioni*, crea una **copia nella stessa
+  lingua** con una differenza da descrivere (per esempio "senza prova
+  preselettiva"). Non serve per l'inglese.
+- Nell'elenco un'edizione collegata porta l'etichetta **edizione EN**.
+- Un modello con edizioni collegate **non si elimina**: GEMODO dice quali sono,
+  e vanno eliminate prima.
+
 ## Domande frequenti
 
 **Non vedo il tipo documento o la categoria che mi serve.** L'elenco arriva dal
@@ -89,6 +105,10 @@ non risponde, va avvisato un amministratore.
 scelta. Se il sistema esterno ha aggiunto un campo dopo la creazione della
 versione, serve una nuova versione.
 
-**Ho due campi con lo stesso nome.** Vedi la proposta per i casi con più
-articolazioni nello stesso bando in [Contratto dati](../contratto-dati.md#campi-ripetibili-080).
-Non è ancora disponibile.
+**Ho due campi con lo stesso nome.** Per i bandi con più articolazioni si usa il
+bando multiplo: vedi [Contratto dati](../contratto-dati.md#campi-ripetibili-080).
+
+**Il sistema esterno non propone il modello inglese.** Verificare che sia
+l'edizione collegata del modello italiano (etichetta *edizione EN*), che sia
+pubblicata e che sia dello stesso tipo, singolo o multiplo, del modello
+italiano usato per il bando.

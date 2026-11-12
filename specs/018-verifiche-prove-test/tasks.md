@@ -20,5 +20,13 @@
       caso visto in test.
 - [x] T008 FR-005: `crea_edizione_derivata` copia la `nota` dell'origine; test
       in `test_verifiche_018.py` (fallisce senza la correzione).
-- [ ] T009 FR-006, FR-007: decisioni dell'utente.
-- [ ] T006 FR-003: decisione dell'utente sul formato del codice.
+- [x] T009 FR-006: blocco dell'eliminazione con edizioni collegate (backend,
+      contratto 002 0.16.0 con `dettagli` in `Errore`, messaggio nell'elenco).
+- [x] T010 FR-007: "Crea versione inglese" e "Crea variante" in fondo al menu;
+      `docs/utenti/modelli.md` sezione 6 e domanda frequente.
+- [x] T011 Verifiche: backend 650 su Postgres reale, frontend 261, build di
+      produzione ok; e2e: 5/6 verdi, `builder-lifecycle` passa tutto salvo
+      l'ultimo controllo a 390 px sul Registro attivita' (difetto noto di
+      ottobre, pagina non toccata qui).
+- [x] T006 FR-003: 8 cifre nel codice; `_nuova_identita` evita i codici gia'
+      assegnati nel tipo; test della collisione simulata.

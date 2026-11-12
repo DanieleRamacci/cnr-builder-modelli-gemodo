@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: GEMODO - Builder Modelli
-  version: 0.15.0
+  version: 0.16.0
   description: >
     Creazione e ciclo di vita di modello/versione (007 tasks.md T006). Sostituisce
     integralmente la 0.2.0: quella descriveva tipi documento/categorie come CRUD
@@ -260,7 +260,9 @@ paths:
         con le versioni pubblicate archiviate, perche' quei documenti devono
         poter dire da quale versione sono nati. In entrambi i casi l'audit del
         modello resta, e l'evento MODELLO_ELIMINATO dice quale dei due e'
-        avvenuto.
+        avvenuto. 018: un modello con edizioni collegate non eliminate (per
+        esempio l'inglese) non si elimina: 409 MODELLO_HA_EDIZIONI_COLLEGATE con
+        le edizioni in `dettagli`.
       parameters:
         - name: modelloId
           in: path
@@ -271,6 +273,18 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: Il modello ha edizioni collegate non eliminate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Errore'}
+              examples:
+                edizioniCollegate:
+                  value:
+                    codice: MODELLO_HA_EDIZIONI_COLLEGATE
+                    messaggio: "Non eliminabile: 1 edizioni collegate dipendono da questo modello; eliminale prima"
+                    dettagli:
+                      - {codice: bando-concorso-ti-cter-en-1a2b3c4d, nome: Tempo Indeterminato - CTER - EN - 2026-11-12, dimensioni: {lingua: EN}}
   /modelli/{modelloId}/storico:
     parameters:
       - {$ref: '#/components/parameters/ModelloId'}
@@ -1262,6 +1276,10 @@ components:
       properties:
         codice: {type: string}
         messaggio: {type: string}
+        dettagli:
+          type: array
+          description: Elementi del rifiuto, per esempio le violazioni del documento o le edizioni collegate
+          items: {type: object, additionalProperties: true}
   responses:
     Unauthorized:
       description: JWT assente o non valido

@@ -65,3 +65,72 @@ def test_l_edizione_inglese_di_una_variante_ne_porta_la_descrizione(builder_clie
     assert inglese.json()["variante"] == variante.json()["variante"]
     assert inglese.json()["nota"] == "Senza prova preselettiva"
     assert inglese.json()["derivato_da_modello_id"] == variante.json()["id"]
+
+
+@pytest.mark.integration
+def test_il_codice_del_modello_porta_otto_cifre_dell_id(builder_client, catalogo_esterno):
+    modello = _crea_modello(builder_client, codice="codice-corto-018", lingua="IT")
+
+    suffisso = modello["codice"].rsplit("-", 1)[-1]
+    assert suffisso == modello["id"].replace("-", "")[:8]
+
+
+@pytest.mark.integration
+def test_un_codice_gia_assegnato_non_si_riusa(builder_client, catalogo_esterno, monkeypatch):
+    """Con 8 cifre una coincidenza e' possibile: si riprova con un altro id, senza errore per chi crea."""
+    import uuid as uuid_reale
+
+    from app.builder import service as servizio
+
+    primo = _crea_modello(builder_client, codice="collisione-018", lingua="IT")
+    _crea_versione(builder_client, primo["id"])
+
+    # Il primo tentativo produce lo stesso codice del modello esistente, come
+    # se le 8 cifre coincidessero; il secondo un codice libero.
+    proposti = iter([uuid_reale.UUID("1" * 32), uuid_reale.UUID("f" * 32)])
+
+    class UuidControllato:
+        UUID = uuid_reale.UUID
+
+        @staticmethod
+        def uuid4():
+            return next(proposti, uuid_reale.uuid4())
+
+    originale = servizio._identita_modello
+    tentativi: list[str] = []
+
+    def identita(**kwargs):
+        codice, nome = originale(**kwargs)
+        codice = primo["codice"] if not tentativi else codice
+        tentativi.append(codice)
+        return codice, nome
+
+    monkeypatch.setattr(servizio, "uuid", UuidControllato)
+    monkeypatch.setattr(servizio, "_identita_modello", identita)
+    variante = builder_client.post(
+        f"/api/v1/builder/modelli/{primo['id']}/varianti", json={"nota": "Collisione simulata"},
+    )
+
+    assert variante.status_code == 201, variante.text
+    assert variante.json()["id"] == str(uuid_reale.UUID("f" * 32))
+    assert tentativi[0] == primo["codice"]
+    assert variante.json()["codice"] == tentativi[1] != primo["codice"]
+
+
+@pytest.mark.integration
+def test_un_modello_con_edizioni_collegate_non_si_elimina(builder_client, catalogo_esterno):
+    """In test l'italiano eliminato lasciava l'inglese senza origine, e GEBAN non lo abbinava piu'."""
+    italiano = _crea_modello(builder_client, codice="elimina-018", lingua="IT")
+    _crea_versione(builder_client, italiano["id"])
+    inglese = builder_client.post(
+        f"/api/v1/builder/modelli/{italiano['id']}/edizioni-derivate", json={"lingua": "EN"},
+    ).json()
+
+    rifiutata = builder_client.delete(f"/api/v1/builder/modelli/{italiano['id']}")
+    assert rifiutata.status_code == 409, rifiutata.text
+    assert rifiutata.json()["codice"] == "MODELLO_HA_EDIZIONI_COLLEGATE"
+    assert [d["codice"] for d in rifiutata.json()["dettagli"]] == [inglese["codice"]]
+    assert builder_client.get(f"/api/v1/builder/modelli/{italiano['id']}").status_code == 200
+
+    assert builder_client.delete(f"/api/v1/builder/modelli/{inglese['id']}").status_code == 204
+    assert builder_client.delete(f"/api/v1/builder/modelli/{italiano['id']}").status_code == 204

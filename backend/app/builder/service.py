@@ -204,7 +204,9 @@ def _identita_modello(
     # 014: il singolo e il multiplo della stessa categorizzazione devono avere
     # codici e nomi diversi, a colpo d'occhio e per l'indice unico sul codice.
     parti_multiplo = ["MULTIPLO"] if multiplo else []
-    suffix = modello_id.hex
+    # 018: 8 cifre esadecimali invece di 32, per un codice che si legge.
+    # L'unicita' la verifica `_nuova_identita` contro i codici gia' assegnati.
+    suffix = modello_id.hex[:8]
     prefix = _slug("-".join([tipo, *(n.codice for n in nodi), *valori, *parti_multiplo, *parti_variante]))
     codice = f"{prefix[:128 - len(suffix) - 1]}-{suffix}"
     # Una dimensione non valorizzata semplicemente non compare nel nome:
@@ -522,12 +524,11 @@ class BuilderService:
             nota=request.nota,
             multiplo=request.multiplo,
         )
-        modello_id = uuid.uuid4()
-        codice, nome = _identita_modello(
+        modello_id, codice, nome = self._nuova_identita(
+            tipo.id,
             tipo=request.codice_tipo_documento,
             nodi=nodi,
             dimensioni=dimensioni,
-            modello_id=modello_id,
             variante=variante,
             multiplo=request.multiplo,
         )
@@ -615,6 +616,25 @@ class BuilderService:
             )
         return _prossima_variante([m.variante for m in esistenti])
 
+    def _nuova_identita(self, tipo_documento_id: uuid.UUID, **identita) -> tuple[uuid.UUID, str, str]:
+        """Id, codice e nome di un modello nuovo, con un codice mai assegnato nel tipo (018).
+
+        Il codice porta solo 8 cifre dell'id: una coincidenza con un codice gia'
+        esistente - anche di un modello eliminato, che lo conserva - e'
+        rarissima ma possibile, e l'indice unico la rifiuterebbe. Si riprova
+        con un altro id invece di trasformarla in un errore per chi crea.
+        """
+        for _ in range(8):
+            modello_id = uuid.uuid4()
+            codice, nome = _identita_modello(modello_id=modello_id, **identita)
+            occupato = self.db.scalar(select(ModelloDocumento.id).where(
+                ModelloDocumento.tipo_documento_id == tipo_documento_id,
+                ModelloDocumento.codice == codice,
+            ))
+            if occupato is None:
+                return modello_id, codice, nome
+        raise RuntimeError("Nessun codice libero per il modello dopo 8 tentativi")
+
     def crea_variante(
         self,
         principal: PrincipalGEMODO,
@@ -667,12 +687,11 @@ class BuilderService:
             multiplo=origine.multiplo,
         )
         nodi = [indice[percorso[:i]] for i in range(1, len(percorso) + 1)]
-        nuovo_id = uuid.uuid4()
-        codice, nome = _identita_modello(
+        nuovo_id, codice, nome = self._nuova_identita(
+            origine.tipo_documento_id,
             tipo=origine.tipo_documento.codice,
             nodi=nodi,
             dimensioni=dimensioni,
-            modello_id=nuovo_id,
             variante=variante,
             multiplo=origine.multiplo,
         )
@@ -800,15 +819,14 @@ class BuilderService:
             )
 
         nodi = [indice[percorso[:i]] for i in range(1, len(percorso) + 1)]
-        derivato_id = uuid.uuid4()
         # L'edizione derivata conserva tutte le dimensioni dell'origine e cambia
         # solo quella su cui si deriva.
         dimensioni_derivate = {**origine.dimensioni, nome_dimensione: valore}
-        codice, nome = _identita_modello(
+        derivato_id, codice, nome = self._nuova_identita(
+            origine.tipo_documento_id,
             tipo=origine.tipo_documento.codice,
             nodi=nodi,
             dimensioni=dimensioni_derivate,
-            modello_id=derivato_id,
             multiplo=origine.multiplo,
         )
         derivato = builder_repository.crea_modello(
@@ -928,10 +946,9 @@ class BuilderService:
                 status_code=409,
             )
         nodi = [indice[percorso[:i]] for i in range(1, len(percorso) + 1)]
-        nuovo_id = uuid.uuid4()
-        codice, nome = _identita_modello(
-            tipo=origine.tipo_documento.codice, nodi=nodi, dimensioni=dimensioni,
-            modello_id=nuovo_id, multiplo=True,
+        nuovo_id, codice, nome = self._nuova_identita(
+            origine.tipo_documento_id,
+            tipo=origine.tipo_documento.codice, nodi=nodi, dimensioni=dimensioni, multiplo=True,
         )
         try:
             modello = builder_repository.crea_modello(
@@ -1437,6 +1454,24 @@ class BuilderService:
         self.db.refresh(modello)
         if modello.stato == "ELIMINATO":
             raise BuilderDomainError(ErrorCode.MODELLO_NON_TROVATO, "Modello non trovato", status_code=404)
+        # 018 FR-006: le edizioni collegate (per esempio l'inglese) si trovano
+        # attraverso questo modello: eliminarlo le lasciava senza origine, e il
+        # sistema esterno non le abbinava piu' al bando (visto in test il
+        # 2026-11-12). Si eliminano prima le edizioni, poi il modello.
+        edizioni = list(self.db.scalars(select(ModelloDocumento).where(
+            ModelloDocumento.derivato_da_modello_id == modello.id,
+            ModelloDocumento.stato != "ELIMINATO",
+        )))
+        if edizioni:
+            raise BuilderDomainError(
+                "MODELLO_HA_EDIZIONI_COLLEGATE",
+                f"Non eliminabile: {len(edizioni)} edizioni collegate dipendono da questo modello; "
+                "eliminale prima",
+                status_code=409,
+                dettagli=[
+                    {"codice": e.codice, "nome": e.nome, "dimensioni": e.dimensioni} for e in edizioni
+                ],
+            )
         # 010 T105: si decide adesso, non con una pulizia periodica. Un modello
         # che non ha mai prodotto documenti si cancella davvero; uno che li ha
         # prodotti resta `ELIMINATO`, perche' quei documenti devono poter dire

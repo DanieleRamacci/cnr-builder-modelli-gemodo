@@ -972,6 +972,54 @@ describe('2b ridotta: anteprima modello', () => {
     verifica(http);
   });
 
+  it('018: "Crea versione inglese" is a shortcut to the derived edition in English', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglio);
+    flushSections(http);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+    const dialog = root.querySelector(
+      'dialog[aria-labelledby="derivazione-titolo"]',
+    ) as HTMLDialogElement;
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn();
+
+    // Fuori dal menu, visibile: e' l'azione che serve dopo la pubblicazione.
+    const inglese = root.querySelector('[data-crea-inglese]') as HTMLButtonElement;
+    expect(inglese.textContent?.trim()).toBe('Crea versione inglese');
+    expect(inglese.closest('[data-altre-azioni]')).toBeNull();
+    inglese.click();
+    expect(dialog.showModal).toHaveBeenCalled();
+    fixture.detectChanges();
+
+    const conferma = Array.from(
+      root.querySelectorAll('dialog button') as NodeListOf<HTMLButtonElement>,
+    ).find((b) => b.textContent?.trim() === 'Crea')!;
+    conferma.click();
+    const richiesta = http.expectOne('/api/v1/builder/modelli/model/edizioni-derivate');
+    expect(richiesta.request.body).toEqual({ nome_dimensione: 'lingua', valore: 'EN' });
+    richiesta.flush({ ...dettaglio, id: 'derivato', lingua: 'EN' });
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglio);
+    flushSections(http);
+    flushDerivationConfig(http);
+    verifica(http);
+  });
+
+  it('018: an English edition has no "Crea versione inglese"; "Crea variante" sits apart, last in the menu', () => {
+    const { fixture, http, root } = setup();
+    http
+      .expectOne('/api/v1/builder/modelli/model')
+      .flush({ ...dettaglio, derivato_da_modello_id: 'padre', lingua: 'EN' });
+    flushSections(http);
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-crea-inglese]')).toBeNull();
+    const voci = Array.from(root.querySelectorAll('[data-altre-azioni] [role="menuitem"]'));
+    expect(voci.at(-1)?.hasAttribute('data-create-variant-open')).toBe(true);
+    expect(voci.at(-1)?.previousElementSibling?.getAttribute('role')).toBe('separator');
+    verifica(http);
+  });
+
   it('creates a variant from the builder editor and opens the new model', () => {
     const { fixture, http, root } = setup();
     const router = TestBed.inject(Router);

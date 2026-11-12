@@ -104,6 +104,40 @@ describe('context models and lifecycle', () => {
     expect(fixture.nativeElement.textContent).toContain('Nessun modello presente');
     http.verify();
   });
+  it('018: a refused deletion names the linked editions', () => {
+    const { fixture, http } = setup(['geban']);
+    http.expectOne((r) => r.url === '/api/v1/builder/modelli').flush([model]);
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector(
+      'dialog[aria-labelledby="deletion-title"]',
+    ) as HTMLDialogElement;
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn();
+    apriKebab(fixture);
+    Array.from(
+      fixture.nativeElement.querySelectorAll(
+        '.menu-azioni button',
+      ) as NodeListOf<HTMLButtonElement>,
+    )
+      .find((b) => b.textContent?.trim() === 'Elimina')!
+      .click();
+    fixture.detectChanges();
+    Array.from(dialog.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Elimina')!
+      .click();
+    http.expectOne('/api/v1/builder/modelli/model').flush(
+      {
+        codice: 'MODELLO_HA_EDIZIONI_COLLEGATE',
+        messaggio:
+          'Non eliminabile: 1 edizioni collegate dipendono da questo modello; eliminale prima',
+        dettagli: [{ codice: 'MODEL-EN', nome: 'Modello CTER - EN' }],
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('eliminale prima: Modello CTER - EN');
+    http.verify();
+  });
   function setup(
     contexts = ['geban', 'altro'],
     ctxId: string | null = null,

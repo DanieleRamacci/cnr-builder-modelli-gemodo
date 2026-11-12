@@ -202,6 +202,7 @@ dei dati sono `{ "campo", "codice", "messaggio" }` dentro la risposta di
 | `CAMPO_NON_AMMESSO` | 400/404 | Campo non presente nella foglia scelta, o duplicato nella versione |
 | `MODELLO_NON_TROVATO` | 404 | Modello inesistente o di un altro contesto |
 | `MODELLO_VARIANTE_DUPLICATA`, `EDIZIONE_DERIVATA_DUPLICATA` | 409 | Esiste già un modello per quella combinazione |
+| `MODELLO_HA_EDIZIONI_COLLEGATE` | 409 | Eliminazione rifiutata: il modello ha edizioni collegate vive (elencate in `dettagli`) |
 | `MODELLO_VERSIONE_NON_MODIFICABILE` | 409 | La versione non è più in bozza |
 | `TRANSIZIONE_STATO_NON_VALIDA` | 409 | Passaggio di stato non ammesso dal ciclo di vita |
 | `MODELLO_DOCUMENTALE_NON_VALIDO` | 422 | Il documento non rispetta il formato `GEMODO_DOCUMENT_V1` |

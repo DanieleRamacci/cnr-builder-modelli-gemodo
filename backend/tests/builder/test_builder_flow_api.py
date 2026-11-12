@@ -578,7 +578,8 @@ def test_creation_generates_identity_and_validates_language_and_level(builder_cl
     assert generic_en["lingua"] == "EN"
     assert level_it["livello_professionale"] == "VI"
     assert len({generic_it["codice"], generic_en["codice"], level_it["codice"]}) == 3
-    assert generic_it["codice"].endswith(generic_it["id"].replace("-", ""))
+    # 018: il codice porta le prime 8 cifre dell'id, non tutte e 32.
+    assert generic_it["codice"].endswith("-" + generic_it["id"].replace("-", "")[:8])
     # 011 DEC-011-IDENTITA-SENZA-NOMI-CABLATI: i nomi umani "Italiano" e
     # "Tutti i livelli" esistevano solo per lingua e livello, e per una
     # dimensione nuova non ci sarebbe stato nulla di simile. Il nome ora porta i

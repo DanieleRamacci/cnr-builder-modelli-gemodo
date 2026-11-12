@@ -397,7 +397,9 @@ export class IntegrazioniManagerComponent {
         },
         error: (e: ApiError) => {
           this.saving.set(false);
-          this.error.set(e.messaggio);
+          // 018: con edizioni collegate si dice quali, per poterle trovare.
+          const nomi = (e.dettagli ?? []).map((d) => d['nome']).filter(Boolean);
+          this.error.set(nomi.length ? `${e.messaggio}: ${nomi.join('; ')}` : e.messaggio);
         },
       });
   }

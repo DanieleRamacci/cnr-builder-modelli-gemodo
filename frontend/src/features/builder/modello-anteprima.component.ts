@@ -207,6 +207,20 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
       <div class="azioni">
         <!-- Le azioni che servono di rado stanno in un menu: il nome del modello,
              lungo, ha bisogno del posto (riscontro del 2026-10-05). -->
+        <!-- 018: la versione inglese e' l'azione che serve di piu' dopo la
+             pubblicazione; e' "Crea modello derivato" con l'inglese gia' scelto. -->
+        @if (puoCreareInglese()) {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-primary"
+            data-crea-inglese
+            title="Crea l'edizione inglese collegata a questo modello: stesso testo e campi, da tradurre"
+            [disabled]="salvando()"
+            (click)="apriVersioneInglese(derivazione)"
+          >
+            Crea versione inglese
+          </button>
+        }
         <details class="altre-azioni" data-altre-azioni #altreAzioni>
           <summary class="btn btn-sm">Altre azioni</summary>
           <div class="menu-azioni" role="menu">
@@ -236,17 +250,6 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                 Crea bando multiplo
               </button>
             }
-            @if (modello()) {
-              <button
-                type="button"
-                role="menuitem"
-                data-create-variant-open
-                [disabled]="salvando()"
-                (click)="altreAzioni.open = false; variante.showModal()"
-              >
-                Crea variante
-              </button>
-            }
             @if (admin()) {
               <a role="menuitem" data-storico [routerLink]="['/modelli', id, 'storico']">Storico</a>
             }
@@ -259,6 +262,21 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
             >
               Esporta .docx
             </button>
+            <!-- 018: messa da parte, in fondo: e' una copia nella stessa lingua,
+                 e in test e' stata scambiata per la versione inglese. -->
+            @if (modello()) {
+              <hr class="my-1" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                data-create-variant-open
+                title="Una copia di questo modello nella stessa lingua, con una differenza da descrivere"
+                [disabled]="salvando()"
+                (click)="altreAzioni.open = false; variante.showModal()"
+              >
+                Crea variante
+              </button>
+            }
           </div>
         </details>
         <button
@@ -1978,6 +1996,23 @@ export class ModelloAnteprimaComponent {
   protected puoDerivare(): boolean {
     const m = this.modello();
     return !!m && !m.derivato_da_modello_id && this.candidatiDerivazione().length > 0;
+  }
+
+  /** L'inglese e' fra le lingue in cui si puo' derivare questo modello (018). */
+  protected puoCreareInglese(): boolean {
+    return (
+      this.puoDerivare() &&
+      !!this.candidatiDerivazione()
+        .find((c) => c.nome === 'lingua')
+        ?.valori.includes('EN')
+    );
+  }
+
+  /** Lo stesso flusso di "Crea modello derivato", con lingua inglese gia' scelta. */
+  protected apriVersioneInglese(dialog: HTMLDialogElement): void {
+    this.scegliDimensione('lingua');
+    this.valoreScelto.set('EN');
+    dialog.showModal();
   }
 
   protected carica(): void {

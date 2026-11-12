@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-12
 
-**Status**: In corso
+**Status**: Implementata 2026-11-12, da provare in test
 
 **Input**: segnalazioni di una collega che ha provato GEMODO con GEBAN in test,
 riportate dall'utente il 2026-11-12:
@@ -103,13 +103,17 @@ sezioni delle 18 versioni, gli storici e il registro attivita' da novembre.
   in `lingua` e in `dimensione[lingua]`; una sigla sconosciuta resta un 400.
 - **FR-002**: Lettera accentata: e' nel testo del modello (`{{numero_posti}}ù`),
   da correggere nel modello; nessuna modifica al software.
-- **FR-003**: [da decidere con l'utente] Codice leggibile: slug + 8 cifre
-  esadecimali al posto di 32, solo per i modelli nuovi.
+- **FR-003**: Codice leggibile: slug + 8 cifre esadecimali dell'id al posto di
+  32, per i modelli nuovi (decisione 2026-11-12). Un codice gia' assegnato nel
+  tipo documento, anche di un modello eliminato, non si riusa: si riprova con
+  un altro id.
 - **FR-004**: L'elenco dei modelli separa singolo e multiplo, e un'edizione
   derivata porta l'etichetta "edizione EN" (o del valore che cambia).
 - **FR-005**: L'edizione derivata di una variante ne eredita la descrizione.
-- **FR-006**: [da decidere] Eliminare un modello che ha edizioni derivate vive:
-  oggi le lascia senza origine. Bloccare, avvisare o eliminarle insieme.
-- **FR-007**: [da decidere] Nomi delle azioni: "Crea variante" e "Crea modello
-  derivato" si confondono; proposta "Crea variante (stessa lingua)" e "Crea
-  edizione in un'altra lingua".
+- **FR-006**: Un modello con edizioni collegate non eliminate non si elimina:
+  409 `MODELLO_HA_EDIZIONI_COLLEGATE` con le edizioni in `dettagli`, e l'elenco
+  le nomina (decisione 2026-11-12).
+- **FR-007**: Pulsante **Crea versione inglese** in evidenza nell'editor: stesso
+  flusso di "Crea modello derivato" con l'inglese gia' scelto. **Crea variante**
+  resta com'e', messa da parte in fondo ad "Altre azioni" (decisione
+  2026-11-12).
