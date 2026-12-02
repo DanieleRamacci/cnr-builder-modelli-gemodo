@@ -24,8 +24,8 @@ a 128 caratteri, unico nella versione) e un `ordine`.
 Una sezione di un modello multiplo può contenere un blocco
 `SOTTOSEZIONE_RIPETUTA` tra i blocchi di contenuto comune. Il blocco indica con
 `ripeti_per` il campo ripetibile e con `blocchi` il contenuto da riprodurre al
-suo posto, una volta per elemento e nell’ordine dei dati. Ogni sezione può
-contenere una sottosezione. Sezioni diverse possono usare lo stesso campo.
+suo posto, una volta per elemento e nell’ordine dei dati. Una sezione può
+contenere più sottosezioni, anche sullo stesso campo. Sezioni diverse possono usare lo stesso campo.
 Il `ripeti_per` sulla sezione completa resta supportato per le versioni
 precedenti. [Campi ripetibili](contratto-dati.md#campi-ripetibili-080)
 

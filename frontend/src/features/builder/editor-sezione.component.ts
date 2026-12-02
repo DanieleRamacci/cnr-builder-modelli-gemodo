@@ -3,7 +3,9 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   ViewEncapsulation,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -12,15 +14,19 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import type { Slice } from 'prosemirror-model';
+import type { Node as NodoPm, Slice } from 'prosemirror-model';
 import { ReplaceStep } from 'prosemirror-transform';
 import { TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
-import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
+import { Decoration, DecorationSet, EditorView, type NodeView } from 'prosemirror-view';
 
 import { MenuSegnapostoComponent, type VoceSegnaposto } from './menu-segnaposto.component';
 import { convertiAppunti } from './frammenti';
 import {
   blocchiDaDocumento,
+  comandoAggiungiSottosezione,
+  comandoSelezioneInSottosezione,
+  selezionePerSottosezione,
+  comandoSottosezione,
   comandoTesto,
   creaStato,
   pluginEtichette,
@@ -88,10 +94,94 @@ const COMANDO = 'gemodo-comando';
     // Il menu `/` e' fisso rispetto alla finestra: se il foglio scorre non
     // starebbe piu' sotto il cursore, quindi si chiude.
     '(window:scroll)': 'chiudiMenuSlash()',
-    '(window:resize)': 'chiudiMenuSlash()',
+    '(window:resize)': 'chiudiMenuSlash(); posizionaPiu()',
+    '(document:mouseup)': 'fineTrascinamento()',
+    '(document:mousedown)': 'chiudiMenuTasto($event)',
   },
   template: `
     <div #area></div>
+    @if (menuTasto(); as menu) {
+      <div
+        class="menu-selezione"
+        data-azioni-sottosezione
+        data-menu-tasto
+        [style.top.px]="menu.y"
+        [style.left.px]="menu.x"
+        (focusout)="uscito.emit($event)"
+      >
+        @for (gruppo of gruppi(); track gruppo.codice) {
+          <button
+            type="button"
+            [attr.data-menu-figlio]="gruppo.codice"
+            (click)="
+              menu.conTesto
+                ? selezioneInSottosezione(gruppo.codice)
+                : aggiungiSottosezione(gruppo.codice)
+            "
+            (keydown.escape)="annullaMenuTasto()"
+          >
+            {{ menu.conTesto ? 'Inserisci in sezione figlio' : 'Aggiungi sezione figlio vuota'
+            }}{{ gruppi().length > 1 ? ' · ' + gruppo.etichetta : '' }}
+          </button>
+        }
+      </div>
+    } @else if (menuSelezione(); as menu) {
+      <div
+        class="menu-selezione"
+        data-azioni-sottosezione
+        data-menu-selezione
+        [style.top.px]="menu.y"
+        [style.left.px]="menu.x"
+        (mousedown)="$event.preventDefault()"
+      >
+        @for (gruppo of gruppi(); track gruppo.codice) {
+          <button
+            type="button"
+            [attr.data-selezione-figlio]="gruppo.codice"
+            (click)="selezioneInSottosezione(gruppo.codice)"
+          >
+            + Inserisci in sezione figlio{{ gruppi().length > 1 ? ' · ' + gruppo.etichetta : '' }}
+          </button>
+        }
+      </div>
+    } @else if (gruppi().length && !nelRiquadro()) {
+      <!-- mousedown senza default: il cursore resta dove va la sottosezione. -->
+      <div
+        class="piu-figlio"
+        data-azioni-sottosezione
+        [style.top.px]="piuY()"
+        (mousedown)="$event.preventDefault()"
+        (focusout)="uscito.emit($event)"
+      >
+        <button
+          type="button"
+          class="piu"
+          aria-label="Aggiungi sezione figlio vuota nel punto del cursore"
+          data-piu-figlio
+          [attr.aria-expanded]="gruppi().length > 1 ? sceltaLista() : null"
+          (click)="premiPiu()"
+          (keydown.escape)="sceltaLista.set(false)"
+        >
+          +
+        </button>
+        @if (sceltaLista() && gruppi().length > 1) {
+          <span class="scelta-lista">
+            @for (gruppo of gruppi(); track gruppo.codice) {
+              <button
+                type="button"
+                [attr.data-aggiungi-sottosezione]="gruppo.codice"
+                (click)="aggiungiSottosezione(gruppo.codice)"
+                (keydown.escape)="sceltaLista.set(false)"
+              >
+                Bando figlio · {{ gruppo.etichetta }}
+              </button>
+            }
+          </span>
+        } @else {
+          <span class="suggerimento" aria-hidden="true">Aggiungi sezione figlio vuota qui</span>
+        }
+      </div>
+    }
     @if (erroreRipetizione()) {
       <p class="text-danger small" role="alert">{{ erroreRipetizione() }}</p>
     }
@@ -118,6 +208,9 @@ export class EditorSezioneComponent implements AfterViewInit {
    */
   readonly ammessi = input<ReadonlySet<string> | null>(null);
 
+  /** Le liste di bandi figli del modello multiplo; vuoto nel singolo (020). */
+  readonly gruppi = input<{ codice: string; etichetta: string }[]>([]);
+
   readonly modificato = output<ModificaSezione>();
   readonly attivato = output<void>();
   readonly uscito = output<FocusEvent>();
@@ -134,6 +227,18 @@ export class EditorSezioneComponent implements AfterViewInit {
   /** Lo spazio fra due fogli, nel testo dove il PDF va a pagina nuova (T083). */
   private salti = DecorationSet.empty;
   private readonly ripetizioneAttiva = signal<string | null>(null);
+  /** Il "+" (020 FR-001): all'altezza del cursore, o in fondo se non si sa dove sia. */
+  protected readonly piuY = signal<number | null>(null);
+  protected readonly nelRiquadro = signal(false);
+  protected readonly sceltaLista = signal(false);
+  /** Il menu sul testo evidenziato (020 FR-007), e dove disegnarlo nella sezione. */
+  protected readonly menuSelezione = signal<{ x: number; y: number } | null>(null);
+  private readonly injector = inject(Injector);
+  private trascinando = false;
+  /** Il menu del tasto destro (020 FR-011): sul testo evidenziato o nel punto del clic. */
+  protected readonly menuTasto = signal<{ x: number; y: number; conTesto: boolean } | null>(null);
+  /** Cio' che era evidenziato quando si e' premuto il tasto destro. */
+  private primaDelTasto: Intervallo | null = null;
   protected readonly erroreRipetizione = signal<string | null>(null);
 
   /**
@@ -183,7 +288,18 @@ export class EditorSezioneComponent implements AfterViewInit {
           annulla: () => this.cronologia.emit('annulla'),
           ripeti: () => this.cronologia.emit('ripeti'),
         },
-        [pluginEtichette(() => this.ammessi())],
+        [
+          pluginEtichette(
+            () => this.ammessi(),
+            (campo) =>
+              this.ammessi() &&
+              new Set(
+                this.campi()
+                  .filter((voce) => voce.campoRipetibile === campo)
+                  .map((voce) => voce.codice),
+              ),
+          ),
+        ],
       ),
       attributes: (stato) => ({
         class: `testo-sezione${vuoto(stato) ? ' vuoto' : ''}`,
@@ -195,6 +311,7 @@ export class EditorSezioneComponent implements AfterViewInit {
       }),
       dispatchTransaction: (tr) => this.applica(tr),
       decorations: () => this.salti,
+      nodeViews: { sottosezione: (nodo, _vista, pos) => this.riquadroFiglio(nodo, pos) },
       handleTextInput: (vista, da, _a, testo) => {
         this.slashDa =
           testo === '/' &&
@@ -214,13 +331,28 @@ export class EditorSezioneComponent implements AfterViewInit {
           this.notificaSelezione(this.vista!.state);
           return false;
         },
+        mousedown: (_vista, evento) => {
+          // Il menu contestuale puo' trattenere il mouseup.
+          if (evento.button !== 0 || evento.ctrlKey) {
+            // Su Mac il tasto destro seleziona la parola: vale cio' che c'era prima.
+            this.primaDelTasto = this.intervallo();
+            return false;
+          }
+          // Mentre si evidenzia il menu starebbe sotto il puntatore.
+          this.trascinando = true;
+          this.menuSelezione.set(null);
+          return false;
+        },
+        contextmenu: (vista, evento) => this.apriMenuTasto(vista, evento),
         blur: (_vista, evento) => {
           this.chiudiMenuSlash();
+          this.menuSelezione.set(null);
           this.uscito.emit(evento);
           return false;
         },
       },
     });
+    this.posizionaPiu();
   }
 
   /**
@@ -267,6 +399,7 @@ export class EditorSezioneComponent implements AfterViewInit {
     }
     this.salti = DecorationSet.create(vista.state.doc, salti);
     vista.setProps({});
+    this.posizionaPiu();
   }
 
   /**
@@ -352,6 +485,168 @@ export class EditorSezioneComponent implements AfterViewInit {
     }
   }
 
+  // --- Sottosezione bando figlio (020) ----------------------------------------
+
+  protected premiPiu(): void {
+    const gruppi = this.gruppi();
+    if (gruppi.length === 1) this.aggiungiSottosezione(gruppi[0].codice);
+    else this.sceltaLista.update((aperta) => !aperta);
+  }
+
+  protected aggiungiSottosezione(campo: string): void {
+    this.sceltaLista.set(false);
+    if (!this.toccato) this.scriviInFondo();
+    this.esegui(comandoAggiungiSottosezione(campo));
+  }
+
+  protected posizionaPiu(): void {
+    const vista = this.vista;
+    if (!vista) return;
+    const { doc, selection } = vista.state;
+    const nelRiquadro = this.toccato && !!sottosezioneAlCursore(vista.state);
+    this.nelRiquadro.set(nelRiquadro);
+    this.menuSelezione.set(null);
+    if (nelRiquadro || !this.gruppi().length) return;
+    if (!this.trascinando && vista.hasFocus() && selezionePerSottosezione(vista.state)) {
+      this.menuSelezione.set(this.sottoLaSelezione(vista));
+      return;
+    }
+    try {
+      const { top, bottom } = vista.coordsAtPos(this.toccato ? selection.to : doc.content.size);
+      const contenitore = this.area().nativeElement.getBoundingClientRect();
+      this.piuY.set((top + bottom) / 2 - contenitore.top);
+    } catch {
+      this.piuY.set(null);
+    }
+  }
+
+  /**
+   * Il tasto destro nel testo comune di un multiplo (020 FR-011). Nei riquadri,
+   * nei modelli singoli e con Maiusc resta il menu del browser.
+   */
+  private apriMenuTasto(vista: EditorView, evento: MouseEvent): boolean {
+    const prima = this.primaDelTasto;
+    this.primaDelTasto = null;
+    if (!this.gruppi().length || evento.shiftKey) return false;
+    const { doc } = vista.state;
+    // Senza un clic (tasto menu della tastiera) vale il cursore.
+    const punto = prima && vista.posAtCoords({ left: evento.clientX, top: evento.clientY });
+    const pos = punto ? punto.pos : vista.state.selection.to;
+    if (sottosezioneAlCursore(vista.state, pos)) return false;
+    const { da, a } = prima ?? this.intervallo();
+    let selezione = selezioneSicura(doc, pos, pos);
+    if (da !== a && pos >= da && pos <= a) selezione = selezioneSicura(doc, da, a);
+    evento.preventDefault();
+    this.toccato = true;
+    this.trascinando = false;
+    vista.dispatch(vista.state.tr.setSelection(selezione).setMeta(SINCRONIZZAZIONE, true));
+    const conTesto = selezionePerSottosezione(vista.state);
+    const riquadro = this.area().nativeElement.getBoundingClientRect();
+    const x = prima ? evento.clientX - riquadro.left : this.sottoLaSelezione(vista).x;
+    const y = prima ? evento.clientY - riquadro.top : this.sottoLaSelezione(vista).y;
+    this.menuTasto.set({ x: Math.max(0, Math.min(x, riquadro.width - 290)), y, conTesto });
+    // Col fuoco sul comando il menu si usa anche da tastiera.
+    afterNextRender(
+      () =>
+        this.area()
+          .nativeElement.parentElement?.querySelector<HTMLElement>('[data-menu-figlio]')
+          ?.focus(),
+      { injector: this.injector },
+    );
+    return true;
+  }
+
+  protected annullaMenuTasto(): void {
+    this.menuTasto.set(null);
+    this.vista?.focus();
+  }
+
+  protected chiudiMenuTasto(evento: MouseEvent): void {
+    if (!this.menuTasto()) return;
+    const dove = evento.target;
+    if (dove instanceof Element && dove.closest('[data-menu-tasto]')) return;
+    this.menuTasto.set(null);
+  }
+
+  private sottoLaSelezione(vista: EditorView): { x: number; y: number } {
+    try {
+      const contenitore = this.area().nativeElement.getBoundingClientRect();
+      const { left, bottom } = vista.coordsAtPos(vista.state.selection.to, -1);
+      const x = Math.max(0, Math.min(left - contenitore.left, contenitore.width - 290));
+      return { x, y: bottom - contenitore.top + 6 };
+    } catch {
+      return { x: 0, y: 0 };
+    }
+  }
+
+  protected fineTrascinamento(): void {
+    if (!this.trascinando) return;
+    this.trascinando = false;
+    // ProseMirror legge la selezione del browser dopo il mouseup.
+    setTimeout(() => this.posizionaPiu());
+  }
+
+  protected selezioneInSottosezione(campo: string): void {
+    if (!this.esegui(comandoSelezioneInSottosezione(campo))) {
+      this.erroreRipetizione.set(
+        'Non si può inserire questo testo in una sezione figlio. Se comprende una riga di tabella ripetuta, rendila fissa; altrimenti evidenzia almeno una riga.',
+      );
+    }
+  }
+
+  /** Il riquadro della sottosezione, con i comandi che agiscono su di essa (FR-004). */
+  private riquadroFiglio(nodo: NodoPm, pos: () => number | undefined): NodeView {
+    const dom = document.createElement('section');
+    dom.setAttribute('data-sottosezione', nodo.attrs['ripetiPer'] as string);
+    const titolo = document.createElement('div');
+    titolo.className = 'sottosezione-titolo';
+    titolo.contentEditable = 'false';
+    titolo.setAttribute('data-azioni-sottosezione', '');
+    const etichetta = document.createElement('span');
+    const gruppi = this.gruppi();
+    const lista = gruppi.find(({ codice }) => codice === nodo.attrs['ripetiPer'])?.etichetta;
+    etichetta.textContent =
+      'Bando figlio' +
+      (gruppi.length > 1 && lista ? ` · ${lista}` : '') +
+      ' · Si ripete per ogni bando figlio';
+    titolo.append(etichetta);
+    for (const [azione, attributo, testo, nome] of AZIONI_RIQUADRO) {
+      const pulsante = document.createElement('button');
+      pulsante.type = 'button';
+      pulsante.textContent = testo;
+      pulsante.title = nome;
+      pulsante.setAttribute('aria-label', nome);
+      pulsante.setAttribute(attributo, '');
+      pulsante.addEventListener('mousedown', (evento) => evento.preventDefault());
+      pulsante.addEventListener('click', () => {
+        const dove = pos();
+        if (dove !== undefined) this.esegui(comandoSottosezione(azione, dove));
+      });
+      titolo.append(pulsante);
+    }
+    const contentDOM = document.createElement('div');
+    contentDOM.className = 'sottosezione-testo';
+    dom.append(titolo, contentDOM);
+    const aggiorna = (nuovo: NodoPm) => {
+      if (nuovo.attrs['id']) dom.setAttribute('data-block-id', nuovo.attrs['id'] as string);
+    };
+    aggiorna(nodo);
+    return {
+      dom,
+      contentDOM,
+      update: (nuovo) => {
+        if (nuovo.type !== nodo.type || nuovo.attrs['ripetiPer'] !== nodo.attrs['ripetiPer']) {
+          return false;
+        }
+        aggiorna(nuovo);
+        return true;
+      },
+      // I tasti e i clic sui comandi non sono scrittura nel testo.
+      stopEvent: (evento) => titolo.contains(evento.target as Node),
+      ignoreMutation: (mutazione) => !contentDOM.contains(mutazione.target),
+    };
+  }
+
   private campoNelContesto(codice: string, campoRipetibile: string | null): boolean {
     return this.campi().some(
       (voce) => voce.codice === codice && (voce.campoRipetibile ?? null) === campoRipetibile,
@@ -362,6 +657,7 @@ export class EditorSezioneComponent implements AfterViewInit {
     const selezione = statoSelezione(stato);
     this.ripetizioneAttiva.set(selezione.sottosezione ?? selezione.tabella?.ripetiPer ?? null);
     this.selezione.emit(selezione);
+    this.posizionaPiu();
   }
 
   /** Riporta l'editor ai blocchi dati, se sono diversi da quelli che ha. */
@@ -379,6 +675,7 @@ export class EditorSezioneComponent implements AfterViewInit {
 
   private applica(tr: Transaction): void {
     const vista = this.vista!;
+    this.menuTasto.set(null);
     const prima = vista.state;
     const { state: dopo, transactions } = prima.applyTransaction(tr);
     // Lo spazio fra i fogli segue il testo finche' non arriva la misura nuova.
@@ -574,6 +871,15 @@ export class EditorSezioneComponent implements AfterViewInit {
     return ripetuta;
   }
 }
+
+/** I comandi del riquadro: azione, attributo, testo del pulsante e nome per esteso. */
+const AZIONI_RIQUADRO = [
+  ['su', 'data-sottosezione-su', '↑', 'Sposta la sottosezione su'],
+  ['giu', 'data-sottosezione-giu', '↓', 'Sposta la sottosezione giù'],
+  ['prima', 'data-testo-prima', '+ testo prima', 'Aggiungi testo comune prima'],
+  ['dopo', 'data-testo-dopo', '+ testo dopo', 'Aggiungi testo comune dopo'],
+  ['rimuovi', 'data-rimuovi-sottosezione', 'Rimuovi', 'Rimuovi la sottosezione'],
+] as const;
 
 function intestazioneNellaSottosezione(stato: EditorState): boolean {
   return !!sottosezioneAlCursore(stato) && !!posizioneInTabella(stato)?.intestazione;

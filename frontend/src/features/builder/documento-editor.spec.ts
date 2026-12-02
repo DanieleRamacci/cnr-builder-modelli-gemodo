@@ -7,6 +7,8 @@ import {
   blocchiDaDocumento,
   comandoAggiungiColonna,
   comandoAggiungiRiga,
+  comandoAggiungiSottosezione,
+  comandoSelezioneInSottosezione,
   comandoElenco,
   comandoEnfasi,
   comandoInserisciTabella,
@@ -529,5 +531,94 @@ describe('tabella del bando multiplo (017)', () => {
     );
     const [, tabella] = blocchiDaDocumento(esegui(fine, comandoInserisciTabella(3)).doc);
     expect(tabella.righe?.map((riga) => riga.ripeti_per ?? null)).toEqual([null]);
+  });
+});
+
+describe('sottosezione nel punto del testo (020)', () => {
+  const riga = (id: string, testo: string, ordine = 0) => blocco(id, [{ testo }], { ordine });
+  const forma = (s: EditorState) =>
+    blocchiDaDocumento(s.doc).map((b) =>
+      b.blocchi
+        ? b.blocchi.map((figlio) => figlio.frammenti.map((f) => f.testo).join(''))
+        : b.frammenti.map((f) => f.testo).join(''),
+    );
+  const cursore = (s: EditorState, pos: number) =>
+    s.apply(s.tr.setSelection(TextSelection.create(s.doc, pos)));
+
+  it.each([
+    ['inizio', 1, [[''], 'prima {{campo}} dopo']],
+    ['fine', 21, ['prima {{campo}} dopo', ['']]],
+    ['meta', 3, ['pr', [''], 'ima {{campo}} dopo']],
+    ['etichetta', 10, ['prima {{campo}}', [''], ' dopo']],
+  ])('inserisce dal cursore: %s', (_nome, pos, attesa) => {
+    const iniziale = cursore(stato([riga('a', 'prima {{campo}} dopo')]), pos);
+    const dopo = esegui(iniziale, comandoAggiungiSottosezione('articolazioni'));
+    expect(forma(dopo)).toEqual(attesa);
+    const ids = blocchiDaDocumento(dopo.doc).map((b) => b.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("prende il posto della riga vuota, anche se e' la sola", () => {
+    const mezzo = stato([riga('a', 'uno'), riga('b', '', 1), riga('c', 'tre', 2)]);
+    const pos = posizioneDi(mezzo, 'uno').a + 2;
+    expect(forma(esegui(cursore(mezzo, pos), comandoAggiungiSottosezione('x')))).toEqual([
+      'uno',
+      [''],
+      'tre',
+    ]);
+    expect(forma(esegui(stato([riga('a', '')]), comandoAggiungiSottosezione('x')))).toEqual([['']]);
+  });
+
+  it('avvolge la selezione senza spezzare le etichette e senza perdere testo', () => {
+    const iniziale = stato([riga('a', 'uno {{campo}} due'), riga('b', 'tre quattro', 1)]);
+    const dopo = esegui(
+      seleziona(iniziale, 'mpo', 'tre'),
+      comandoSelezioneInSottosezione('articolazioni'),
+    );
+    expect(forma(dopo)).toEqual(['uno ', ['{{campo}} due', 'tre'], ' quattro']);
+  });
+
+  it('non divide una tabella: il "+" va sotto, una selezione parziale la comprende', () => {
+    const iniziale = stato([
+      riga('a', 'prima'),
+      blocco('t', [], {
+        ordine: 1,
+        tipo: 'TABELLA',
+        colonne: ['C'],
+        righe: [{ ripeti_per: null, celle: [{ frammenti: [{ testo: 'cella' }] }] }],
+      }),
+      riga('b', 'fine', 2),
+    ]);
+    const tipi = (s: EditorState) => blocchiDaDocumento(s.doc).map((b) => b.tipo);
+    const inCella = cursore(iniziale, posizioneDi(iniziale, 'cella').da);
+    expect(tipi(esegui(inCella, comandoAggiungiSottosezione('x')))).toEqual([
+      'PARAGRAFO',
+      'TABELLA',
+      'SOTTOSEZIONE_RIPETUTA',
+      'PARAGRAFO',
+    ]);
+    const avvolta = esegui(
+      seleziona(iniziale, 'prima', 'cella'),
+      comandoSelezioneInSottosezione('x'),
+    );
+    expect(tipi(avvolta)).toEqual(['SOTTOSEZIONE_RIPETUTA', 'PARAGRAFO']);
+    expect(blocchiDaDocumento(avvolta.doc)[0].blocchi?.map((b) => b.tipo)).toEqual([
+      'PARAGRAFO',
+      'TABELLA',
+    ]);
+  });
+
+  it("rifiuta una selezione con una riga gia' ripetuta", () => {
+    const iniziale = stato([
+      riga('a', 'prima'),
+      blocco('t', [], {
+        ordine: 1,
+        tipo: 'TABELLA',
+        colonne: ['C'],
+        righe: [{ ripeti_per: 'x', celle: [{ frammenti: [{ testo: 'cella' }] }] }],
+      }),
+      riga('b', 'fine', 2),
+    ]);
+    expect(comandoSelezioneInSottosezione('x')(seleziona(iniziale, 'prima', 'fine'))).toBe(false);
   });
 });

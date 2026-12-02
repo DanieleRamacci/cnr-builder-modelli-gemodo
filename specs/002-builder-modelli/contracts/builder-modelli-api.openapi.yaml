@@ -1304,7 +1304,7 @@ components:
           type: array
           description: >-
             Obbligatorio per SOTTOSEZIONE_RIPETUTA. I blocchi sono resi nel loro
-            ordine per ogni figlio. Al massimo una sottosezione per sezione.
+            ordine per ogni figlio. Una sezione può contenere più sottosezioni.
             La sottosezione non può contenere altre sottosezioni o righe ripetute.
             La lista può essere vuota in bozza.
           items: {$ref: '#/components/schemas/BloccoDocumento'}

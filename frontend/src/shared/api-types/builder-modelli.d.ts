@@ -809,7 +809,7 @@ export interface components {
             righe?: components["schemas"]["RigaTabella"][];
             /** @description Obbligatorio per SOTTOSEZIONE_RIPETUTA. Identifica una lista dei bandi figli dichiarata nel modello multiplo. */
             ripeti_per?: string;
-            /** @description Obbligatorio per SOTTOSEZIONE_RIPETUTA. I blocchi sono resi nel loro ordine per ogni figlio. Al massimo una sottosezione per sezione. La sottosezione non può contenere altre sottosezioni o righe ripetute. La lista può essere vuota in bozza. */
+            /** @description Obbligatorio per SOTTOSEZIONE_RIPETUTA. I blocchi sono resi nel loro ordine per ogni figlio. Una sezione può contenere più sottosezioni. La sottosezione non può contenere altre sottosezioni o righe ripetute. La lista può essere vuota in bozza. */
             blocchi?: components["schemas"]["BloccoDocumento"][];
         };
         ElementoElenco: {

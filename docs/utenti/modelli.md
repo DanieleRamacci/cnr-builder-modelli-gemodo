@@ -66,15 +66,18 @@ modello.
 
 ### Inserire il testo dei bandi figli
 
-1. In una sezione di un modello multiplo, posiziona il cursore nel punto in
-   cui vuoi aggiungere la parte ripetuta e usa **Aggiungi sottosezione bando
-   figlio**. Se il modello ha più liste, scegli il pulsante della lista da usare.
-2. Scrivi o incolla nella sottosezione. Da un PDF con testo selezionabile si
-   possono copiare insieme capoversi, elenchi numerici e sottovoci alfabetiche.
-   Nel testo della sottosezione, il menu `/` propone i segnaposto del figlio.
-3. Usa **Sposta sottosezione su** o **Sposta sottosezione giù** per cambiare
-   posizione tra i blocchi. **Aggiungi testo prima** e **Aggiungi testo dopo**
-   inseriscono capoversi comuni intorno alla parte ripetuta.
+1. Incolla nella sezione il testo intero, copiato dal PDF o da Word.
+2. **Evidenzia la parte che riguarda i sottobandi**: sotto il testo compare
+   **Inserisci in sezione figlio** (c'è anche con il tasto destro). Il testo entra nel riquadro *Bando
+   figlio*, nello stesso punto. Se invece la parte va riscritta, cancellala, e
+   nel punto voluto premi il **tasto destro** e scegli **Aggiungi sezione figlio
+   vuota**, oppure usa il **+** sul bordo della sezione. Con più liste si sceglie
+   quale usare. Per il menu del browser tieni premuto Maiusc.
+3. Nel riquadro vanno solo le etichette del bando figlio. Quelle del genitore
+   sono segnate in rosso: selezionale e scegli al loro posto una del gruppo
+   *Segnaposto bando figlio*, oppure scrivi `/`. Finché ce ne sono, il documento
+   non si salva. I comandi in alto nel riquadro lo spostano, aggiungono testo
+   comune prima o dopo, o lo rimuovono. Una sezione può avere più riquadri.
 4. Salva e apri l’anteprima. Vedrai due copie di esempio nel punto scelto.
    Nel PDF generato, il contenuto comune compare una volta e la sottosezione
    si ripete per ogni figlio, nell’ordine dei dati ricevuti.

@@ -737,7 +737,7 @@ describe('2b ridotta: anteprima modello', () => {
     const aggiungi = root
       .querySelector('[data-section-text="s1"]')
       ?.closest('article')
-      ?.querySelector<HTMLButtonElement>('[data-aggiungi-sottosezione="articolazioni"]');
+      ?.querySelector<HTMLButtonElement>('[data-piu-figlio]');
     expect(aggiungi?.disabled).toBe(false);
     aggiungi!.click();
     digita(fixture, 's1', 'Requisito comune ai figli');
@@ -833,7 +833,7 @@ describe('2b ridotta: anteprima modello', () => {
     fixture.detectChanges();
 
     cursoreDopo(fixture, 's1', 'Premessa comune');
-    root.querySelector<HTMLButtonElement>('[data-aggiungi-sottosezione]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-piu-figlio]')!.click();
     incollaIn(
       vistaDi(fixture, 's1').dom as HTMLElement,
       '',
@@ -887,6 +887,141 @@ describe('2b ridotta: anteprima modello', () => {
     richiesta.flush({ ...sezioniResponse, sezioni: richiesta.request.body.sezioni });
     fixture.detectChanges();
     expect(marcatori(root)).toEqual(['1.', '1.', 'a)', 'b)', '2.', '3.', '2.']);
+    verifica(http);
+  });
+
+  it('020: turns the highlighted block into the subsection and flags parent labels', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      sezioniCon([
+        paragrafo('p', [{ testo: 'Comune. Sede {{titolo_it}} assegnata.' }]),
+        { ...elenco('e', ['Uno', 'Due', 'Tre']), ordine: 1 },
+      ]) as typeof sezioniResponse,
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    const vista = vistaDi(fixture, 's1');
+    vista.focus();
+    const da = posizione(vista, 'Sede').da;
+    const a = posizione(vista, 'Uno').a;
+    vista.dispatch(vista.state.tr.setSelection(TextSelection.create(vista.state.doc, da, a)));
+    fixture.detectChanges();
+    expect(root.querySelector('[data-piu-figlio]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-selezione-figlio="articolazioni"]')!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.sottosezione-testo')?.textContent).toBe(
+      'Sede {{titolo_it}} assegnata.Uno',
+    );
+    expect(
+      root.querySelector('[data-sottosezione] .etichetta-errata')?.getAttribute('title'),
+    ).toContain("non e' del bando figlio");
+    expect(marcatori(root)).toEqual(['1.', '1.', '2.']);
+    expect(root.querySelector('[data-menu-selezione], [data-piu-figlio]')).toBeNull();
+    // Il pannello segue il contesto.
+    expect(root.querySelector<HTMLDetailsElement>('[data-gruppo-genitore]')!.open).toBe(false);
+    expect(root.querySelector('[data-avviso-figlio]')).not.toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-undo]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-sottosezione]')).toBeNull();
+    verifica(http);
+  });
+
+  it('020: moving to a placeholder does not autosave, so its click is not lost', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(http, conRipetuta([tematica('Testo del figlio', [])]));
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+    cursoreDopo(fixture, 's2', 'Testo del figlio');
+    digita(fixture, 's2', ' nuovo');
+    fixture.detectChanges();
+
+    const pulsante = root.querySelector<HTMLButtonElement>(
+      '[data-placeholder="articolazioni.codice"]',
+    )!;
+    vistaDi(fixture, 's2').dom.dispatchEvent(new FocusEvent('blur', { relatedTarget: pulsante }));
+    fixture.detectChanges();
+    http.expectNone('/api/v1/builder/modelli/model/versioni/v2/sezioni');
+    expect(pulsante.disabled).toBe(false);
+    verifica(http);
+  });
+
+  it('020: several subsections in one section, from the right-click menu', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      sezioniCon([
+        paragrafo('a', [{ testo: 'Comune' }]),
+        { ...paragrafo('b', [{ testo: 'Dei figli' }]), ordine: 1 },
+        { ...paragrafo('c', [{ testo: 'Ancora comune' }]), ordine: 2 },
+      ]) as typeof sezioniResponse,
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+    const vista = vistaDi(fixture, 's1');
+    const destro = () => {
+      const evento = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      vista.dom.dispatchEvent(evento);
+      fixture.detectChanges();
+      return evento;
+    };
+    const voce = () => root.querySelector<HTMLButtonElement>('[data-menu-figlio="articolazioni"]');
+
+    vista.focus();
+    const { da, a } = posizione(vista, 'Dei figli');
+    vista.dispatch(vista.state.tr.setSelection(TextSelection.create(vista.state.doc, da, a)));
+    expect(destro().defaultPrevented).toBe(true);
+    expect(voce()?.textContent?.trim()).toBe('Inserisci in sezione figlio');
+    voce()!.click();
+    fixture.detectChanges();
+
+    // Dentro un riquadro resta il menu del browser.
+    expect(destro().defaultPrevented).toBe(false);
+    expect(voce()).toBeNull();
+
+    cursoreDopo(fixture, 's1', 'Ancora comune');
+    destro();
+    expect(voce()?.textContent?.trim()).toBe('Aggiungi sezione figlio vuota');
+    voce()!.click();
+    digita(fixture, 's1', 'Seconda parte');
+    fixture.detectChanges();
+
+    expect(
+      Array.from(root.querySelectorAll('.sottosezione-testo')).map((n) => n.textContent),
+    ).toEqual(['Dei figli', 'Seconda parte']);
+    // I comandi agiscono sul riquadro a cui appartengono.
+    root.querySelectorAll<HTMLButtonElement>('[data-rimuovi-sottosezione]')[1].click();
+    fixture.detectChanges();
+    expect(root.querySelector('.sottosezione-testo')?.textContent).toBe('Dei figli');
+    expect(root.querySelectorAll('[data-sottosezione]')).toHaveLength(1);
+    verifica(http);
+  });
+
+  it('020: the plus in the list puts the subsection between the items', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(http, sezioniCon([elenco('e', ['Uno', 'Due'])]) as typeof sezioniResponse);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    cursoreDopo(fixture, 's1', 'Uno');
+    root.querySelector<HTMLButtonElement>('[data-piu-figlio]')!.click();
+    fixture.detectChanges();
+    const richiesta = salva(root, http);
+    const contenuto = richiesta.request.body.sezioni[0].contenuto;
+    expect(contenuto.map((b: { tipo: string }) => b.tipo)).toEqual([
+      'ELENCO',
+      'SOTTOSEZIONE_RIPETUTA',
+      'ELENCO',
+    ]);
+    expect(contenuto[0].id).not.toBe(contenuto[2].id);
+    richiesta.flush({ ...sezioniResponse, sezioni: richiesta.request.body.sezioni });
     verifica(http);
   });
 
@@ -953,6 +1088,7 @@ describe('2b ridotta: anteprima modello', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('[data-ripeti-sezione]')).toBeNull();
+    expect(root.querySelector('[data-piu-figlio]')).toBeNull();
     verifica(http);
   });
 

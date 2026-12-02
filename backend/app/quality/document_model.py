@@ -212,11 +212,8 @@ def violazioni_ripetizioni(
     sezione_figlio: dict[str, str] = {}
     for codice_sezione, ripeti_sezione, blocchi in sezioni:
         dove_sezione = f"sezione {codice_sezione}"
-        sottosezioni = sum(blocco.tipo is TipoBloccoDocumento.SOTTOSEZIONE_RIPETUTA for blocco in blocchi)
-        if sottosezioni > 1:
-            violazioni.append(f"{dove_sezione}: è ammessa una sola sottosezione bando figlio")
         if ripeti_sezione is not None:
-            if sottosezioni:
+            if any(blocco.tipo is TipoBloccoDocumento.SOTTOSEZIONE_RIPETUTA for blocco in blocchi):
                 violazioni.append(f"{dove_sezione}: una sezione già ripetuta non può avere sottosezioni ripetute")
                 continue
             if not multiplo:

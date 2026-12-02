@@ -532,11 +532,11 @@ per richiesta, qualunque sia il numero di elementi.
 
 Gli elementi si impaginano in due modi, anche insieme nello stesso modello:
 
-- il gestore usa **Aggiungi sottosezione bando figlio** nella sezione e
-  compila il testo ripetuto con capoversi, elenchi o tabelle fisse. Il PDF
+- il gestore usa **Inserisci in sezione figlio** sul testo evidenziato, o
+  **Aggiungi sezione figlio vuota** nel punto del cursore, e compila il testo ripetuto con capoversi, elenchi o tabelle fisse. Il PDF
   inserisce la sottosezione in quel punto una volta per figlio, nell’ordine
-  ricevuto, e rende una volta il resto della sezione. Ogni sezione può avere
-  una sottosezione. Più sezioni possono usare la stessa lista;
+  ricevuto, e rende una volta il resto della sezione. Una sezione può avere
+  più sottosezioni. Più sezioni possono usare la stessa lista;
 - una **riga di tabella ripetuta** nel contenuto comune: inserendo
   una tabella il gestore sceglie "Tabella fissa" o "Tabella con riga ripetuta
   per ogni bando figlio", e può cambiare ogni riga fra "Riga fissa" e "Riga

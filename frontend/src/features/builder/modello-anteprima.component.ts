@@ -51,7 +51,6 @@ import {
   collegamentoIn,
   comandoAggiungiColonna,
   comandoAggiungiRiga,
-  comandoAggiungiSottosezione,
   comandoAllineamento,
   comandoCollegamento,
   comandoElenco,
@@ -61,7 +60,6 @@ import {
   comandoInterruzione,
   comandoLivello,
   comandoRipetiRiga,
-  comandoSottosezione,
   comandoTogliColonna,
   comandoTogliRiga,
   comandoStile,
@@ -640,7 +638,11 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
             }}
           </button>
         }
-        <span class="hint">Scrivi / nel testo per inserire un segnaposto</span>
+        <span class="hint">{{
+          multiplo()
+            ? '/ per un segnaposto, tasto destro per una sezione figlio'
+            : 'Scrivi / nel testo per inserire un segnaposto'
+        }}</span>
         @if (collegamento(); as stato) {
           <div class="link-bar" data-link-bar>
             @if (stato.editor) {
@@ -729,7 +731,7 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                 <span class="outline-copy">
                   <strong>{{ sezione.codice }}</strong>
                   <small>modificabile · {{ placeholderSezione(sezione).length }} segnaposto</small>
-                  @if (sottosezioneDi(sezione) || sezione.ripeti_per) {
+                  @if (sottosezioniDi(sezione).length || sezione.ripeti_per) {
                     <small class="si-ripete" data-sezione-ripetuta>
                       Contiene testo per ogni bando figlio
                     </small>
@@ -862,6 +864,7 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                         [codice]="sezione.codice"
                         [blocchi]="sezione.contenuto"
                         [campi]="vociCampi()"
+                        [gruppi]="multiplo() ? gruppiRipetibili() : []"
                         [ammessi]="corrente() ? placeholderAmmessi() : null"
                         (modificato)="aggiornaSezione(sezione.codice, $event)"
                         (attivato)="sezioneAttiva.set(sezione.codice)"
@@ -870,80 +873,6 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                         (cronologia)="$event === 'annulla' ? annulla() : ripeti()"
                         (dragover)="consentiDrop($event)"
                       />
-                      @if (multiplo()) {
-                        <div
-                          class="d-flex flex-wrap gap-2 mt-2"
-                          data-azioni-sottosezione
-                          (focusout)="autosalva($event)"
-                        >
-                          @if (sottosezioneDi(sezione); as figlio) {
-                            @if (gruppiRipetibili().length > 1) {
-                              <small class="align-self-center">{{
-                                etichettaRipetibile(figlio.ripeti_per!)
-                              }}</small>
-                            }
-                            <button
-                              type="button"
-                              class="btn btn-sm btn-outline-primary"
-                              data-testo-prima
-                              [disabled]="salvandoSezioni()"
-                              (click)="modificaSottosezione(editor, 'prima')"
-                            >
-                              Aggiungi testo prima
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-sm btn-outline-primary"
-                              data-testo-dopo
-                              [disabled]="salvandoSezioni()"
-                              (click)="modificaSottosezione(editor, 'dopo')"
-                            >
-                              Aggiungi testo dopo
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-sm btn-outline-primary"
-                              data-sottosezione-su
-                              [disabled]="salvandoSezioni() || sezione.contenuto[0] === figlio"
-                              (click)="modificaSottosezione(editor, 'su')"
-                            >
-                              Sposta sottosezione su
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-sm btn-outline-primary"
-                              data-sottosezione-giu
-                              [disabled]="salvandoSezioni() || sezione.contenuto.at(-1) === figlio"
-                              (click)="modificaSottosezione(editor, 'giu')"
-                            >
-                              Sposta sottosezione giù
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-sm btn-outline-danger"
-                              data-rimuovi-sottosezione
-                              [disabled]="salvandoSezioni()"
-                              (click)="modificaSottosezione(editor, 'rimuovi')"
-                            >
-                              Rimuovi sottosezione
-                            </button>
-                          } @else {
-                            @for (gruppo of gruppiRipetibili(); track gruppo.codice) {
-                              <button
-                                type="button"
-                                class="btn btn-sm btn-outline-primary"
-                                [attr.data-aggiungi-sottosezione]="gruppo.codice"
-                                [disabled]="salvandoSezioni()"
-                                (click)="aggiungiSottosezione(editor, gruppo.codice)"
-                              >
-                                Aggiungi sottosezione bando figlio{{
-                                  gruppiRipetibili().length > 1 ? ' · ' + gruppo.etichetta : ''
-                                }}
-                              </button>
-                            }
-                          }
-                        </div>
-                      }
                     </article>
                   }
                 } @else {
@@ -1125,7 +1054,11 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
               </p>
 
               <!-- 018: richiudibile con la freccetta, come il gruppo del bando figlio. -->
-              <details class="gruppo-segnaposto" data-gruppo-genitore open>
+              <details
+                class="gruppo-segnaposto"
+                data-gruppo-genitore
+                [open]="!contestoRipetizione()"
+              >
                 <summary data-titolo-segnaposto>
                   {{ multiplo() ? 'Segnaposto bando genitore' : 'Segnaposto' }}
                 </summary>
@@ -1142,10 +1075,7 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                     draggable="true"
                     [class.usata]="!!usiEtichette().get(campo.codice)"
                     [disabled]="
-                      !sezioni()?.modificabile ||
-                      !sezioneAttiva() ||
-                      salvandoSezioni() ||
-                      !!contestoRipetizione()
+                      !sezioni()?.modificabile || !sezioneAttiva() || !!contestoRipetizione()
                     "
                     (dragstart)="iniziaTrascinamento($event, campo.codice)"
                     (click)="inserisciPlaceholderAttivo(campo)"
@@ -1181,8 +1111,14 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                     <span class="badge-multiplo">{{ gruppo.etichetta }}</span>
                   </summary>
                   <p class="panel-hint">
-                    I dati di ogni sottobando vanno nella sottosezione bando figlio o in una riga di
-                    tabella ripetuta, che nel PDF escono una volta per ciascuno.
+                    @if (contestoRipetizione() === gruppo.codice) {
+                      <strong data-avviso-figlio
+                        >Sei nel bando figlio: qui vanno solo queste etichette.</strong
+                      >
+                    } @else {
+                      I dati di ogni sottobando vanno nella sottosezione bando figlio o in una riga
+                      di tabella ripetuta, che nel PDF escono una volta per ciascuno.
+                    }
                   </p>
                   @for (voce of gruppo.voci; track voce.token) {
                     <button
@@ -1194,7 +1130,6 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                       [disabled]="
                         !sezioni()?.modificabile ||
                         !sezioneAttiva() ||
-                        salvandoSezioni() ||
                         statoEditor()?.tabella?.intestazione ||
                         contestoRipetizione() !== gruppo.codice
                       "
@@ -1647,18 +1582,22 @@ export class ModelloAnteprimaComponent {
     };
     for (const sezione of this.sezioniLocali()) {
       const dove = `Sezione "${sezione.codice}"`;
-      const figlio = this.sottosezioneDi(sezione);
-      const ripetiPer = figlio?.ripeti_per ?? sezione.ripeti_per;
-      if (ripetiPer) {
-        const doveFiglio = `${dove}, sottosezione bando figlio`;
+      const figli = this.sottosezioniDi(sezione);
+      const parti = figli.length
+        ? figli.map((figlio) => ({ campo: figlio.ripeti_per!, contenuto: figlio.blocchi ?? [] }))
+        : sezione.ripeti_per
+          ? [{ campo: sezione.ripeti_per, contenuto: sezione.contenuto }]
+          : [];
+      for (const [indiceParte, { campo: ripetiPer, contenuto }] of parti.entries()) {
+        const numero = parti.length > 1 ? ` ${indiceParte + 1}` : '';
+        const doveFiglio = `${dove}, sottosezione bando figlio${numero}`;
         const ammessi = gruppi.get(ripetiPer);
         if (!this.multiplo() || !ammessi) {
           blocchi.push(`${dove}: si ripete per "${ripetiPer}", che questo modello non ha.`);
           continue;
         }
-        const contenuto = figlio?.blocchi ?? sezione.contenuto;
         if (
-          figlio &&
+          figli.length &&
           !contenuto.some(
             (b) =>
               this.testoSezione({ ...sezione, contenuto: [b] }).trim() ||
@@ -1713,10 +1652,11 @@ export class ModelloAnteprimaComponent {
             `${doveFiglio}: nessun segnaposto di "${this.etichettaRipetibile(ripetiPer)}". Le copie avranno lo stesso contenuto.`,
           );
         }
-        if (!figlio) continue;
       }
+      // Nel vecchio formato si ripete la sezione intera: non c'e' testo comune.
+      if (parti.length && !figli.length) continue;
       for (const blocco of sezione.contenuto) {
-        if (blocco === figlio) continue;
+        if (blocco.tipo === SOTTOSEZIONE_RIPETUTA) continue;
         fuoriRiga(dove, blocco.frammenti);
         for (const elemento of blocco.elementi ?? []) fuoriRiga(dove, elemento.frammenti);
         const ripetuteQui = new Map<string, number>();
@@ -1899,12 +1839,12 @@ export class ModelloAnteprimaComponent {
   protected readonly noteAnteprima = computed<string[]>(() => {
     if (!this.multiplo()) return [];
     const note = this.sezioniLocali().flatMap((sezione) => {
-      const campo = this.sottosezioneDi(sezione)?.ripeti_per ?? sezione.ripeti_per;
-      return campo
-        ? [
-            `La sottosezione in "${sezione.codice}" mostra due bandi figli d’esempio (1) e (2). Nel PDF esce una volta per ogni elemento di "${this.etichettaRipetibile(campo)}".`,
-          ]
-        : [];
+      const campi = this.sottosezioniDi(sezione).map((figlio) => figlio.ripeti_per!);
+      if (!campi.length && sezione.ripeti_per) campi.push(sezione.ripeti_per);
+      return [...new Set(campi)].map(
+        (campo) =>
+          `${campi.length > 1 ? 'Ogni' : 'La'} sottosezione in "${sezione.codice}" mostra due bandi figli d’esempio (1) e (2). Nel PDF esce una volta per ogni elemento di "${this.etichettaRipetibile(campo)}".`,
+      );
     });
     const conRiga = this.sezioniLocali().filter((sezione) =>
       sezione.contenuto.some((blocco) => (blocco.righe ?? []).some((riga) => riga.ripeti_per)),
@@ -2429,19 +2369,8 @@ export class ModelloAnteprimaComponent {
     this.editorAttivo()?.esegui(comandoRipetiRiga(campo || null));
   }
 
-  protected sottosezioneDi(sezione: SezioneDocumento): BloccoDocumento | undefined {
-    return sezione.contenuto.find((blocco) => blocco.tipo === SOTTOSEZIONE_RIPETUTA);
-  }
-
-  protected aggiungiSottosezione(editor: EditorSezioneComponent, campo: string): void {
-    editor.esegui(comandoAggiungiSottosezione(campo));
-  }
-
-  protected modificaSottosezione(
-    editor: EditorSezioneComponent,
-    azione: 'su' | 'giu' | 'rimuovi' | 'prima' | 'dopo',
-  ): void {
-    editor.esegui(comandoSottosezione(azione));
+  protected sottosezioniDi(sezione: SezioneDocumento): BloccoDocumento[] {
+    return sezione.contenuto.filter((blocco) => blocco.tipo === SOTTOSEZIONE_RIPETUTA);
   }
 
   protected etichettaRipetibile(codice: string): string {
@@ -2588,7 +2517,7 @@ export class ModelloAnteprimaComponent {
     const verso = event?.relatedTarget;
     if (
       verso instanceof HTMLElement &&
-      verso.closest('[data-section-text], [data-azioni-sottosezione]')
+      verso.closest('[data-section-text], [data-azioni-sottosezione], [data-placeholder]')
     )
       return;
     if (!this.documentoModificato() || !this.sezioni()?.modificabile) return;

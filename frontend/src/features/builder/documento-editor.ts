@@ -20,7 +20,14 @@ import {
   type MarkType,
   type Node as NodoPm,
 } from 'prosemirror-model';
-import { EditorState, Plugin, TextSelection, type Command, Selection } from 'prosemirror-state';
+import {
+  EditorState,
+  Plugin,
+  TextSelection,
+  type Command,
+  Selection,
+  type Transaction,
+} from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { baseKeymap, chainCommands, splitBlockAs, toggleMark } from 'prosemirror-commands';
 import { keymap } from 'prosemirror-keymap';
@@ -260,7 +267,7 @@ function leggiAttributiTesto(elemento: HTMLElement): Partial<AttributiTesto> {
 
 export const schema = new Schema({
   nodes: {
-    doc: { content: 'blocco+ (sottosezione blocco*)? | sottosezione blocco*' },
+    doc: { content: '(blocco | sottosezione)+' },
     // Il primo del gruppo e' il blocco che nasce da Invio a fine titolo.
     paragrafo: {
       group: 'blocco',
@@ -944,9 +951,13 @@ const pluginSpaziEtichette = new Plugin({
  * (016 FR-005). Ogni capoverso, voce e cella si legge da solo, a pezzi di
  * formattazione uguale come i frammenti che si salvano: ogni carattere del
  * testo e ogni a capo occupano una posizione, quindi lo scarto nel testo e'
- * lo scarto nel documento. `ammessi` nullo: solo i difetti di scrittura.
+ * lo scarto nel documento. `ammessi` nullo: solo i difetti di scrittura. Nella
+ * sottosezione sono ammesse solo le etichette della sua lista (020 FR-008).
  */
-export function pluginEtichette(ammessi: () => ReadonlySet<string> | null): Plugin {
+export function pluginEtichette(
+  ammessi: () => ReadonlySet<string> | null,
+  ammessiFiglio: (campo: string) => ReadonlySet<string> | null = () => null,
+): Plugin {
   return new Plugin({
     props: {
       decorations: (stato) => {
@@ -962,12 +973,19 @@ export function pluginEtichette(ammessi: () => ReadonlySet<string> | null): Plug
             else pezzi.push(testo);
             marchi = figlio.marks;
           });
-          for (const difetto of difettiEtichette(pezzi, insieme)) {
+          const campo = sottosezioneAlCursore(stato, pos);
+          const figlio = campo === null ? null : ammessiFiglio(campo);
+          for (const difetto of difettiEtichette(pezzi, figlio ?? insieme)) {
+            const nome = difetto.scritto.slice(2, -2).trim();
+            const motivo =
+              figlio && insieme?.has(nome) && !figlio.has(nome)
+                ? "non e' del bando figlio: sostituiscila con una sua etichetta"
+                : difetto.motivo;
             decorazioni.push(
               Decoration.inline(pos + 1 + difetto.da, pos + 1 + difetto.a, {
                 class: 'etichetta-errata',
-                title: `${difetto.scritto}: ${difetto.motivo}`,
-                'data-etichetta-errata': difetto.motivo,
+                title: `${difetto.scritto}: ${motivo}`,
+                'data-etichetta-errata': motivo,
               }),
             );
           }
@@ -1136,31 +1154,115 @@ function segmentiSezione(doc: NodoPm): { nodo: NodoPm; da: number; a: number }[]
   return segmenti;
 }
 
+/** Il punto di una riga in cui dividerla senza spezzare un'etichetta `{{campo}}`. */
+function fuoriDaEtichetta(riga: NodoPm, scarto: number, verso: 'inizio' | 'fine'): number {
+  const testo = riga.textBetween(0, riga.content.size, '\n', '\n');
+  for (const trovata of testo.matchAll(/\{\{[^{}]*\}\}/g)) {
+    const fine = trovata.index + trovata[0].length;
+    if (scarto > trovata.index && scarto < fine) return verso === 'inizio' ? trovata.index : fine;
+  }
+  return scarto;
+}
+
+/**
+ * Il confine fra due blocchi nel punto dato, dividendo la riga se serve: agli
+ * estremi, contando anche i soli spazi, si usa il bordo della riga, e una
+ * tabella non si divide mai. `verso` dice se li' comincia o finisce la parte.
+ */
+function confineBlocco(tr: Transaction, pos: number, verso: 'inizio' | 'fine'): number {
+  const $pos = tr.doc.resolve(pos);
+  if ($pos.depth === 0) return pos;
+  const [prima, dopo] = [$pos.before(1), $pos.after(1)];
+  if ($pos.depth > 1 || !$pos.parent.isTextblock) return verso === 'inizio' ? prima : dopo;
+  const riga = $pos.parent;
+  const scarto = fuoriDaEtichetta(riga, $pos.parentOffset, verso);
+  const vuotoPrima = !riga.textBetween(0, scarto).trim();
+  const vuotoDopo = !riga.textBetween(scarto, riga.content.size).trim();
+  if (vuotoPrima && vuotoDopo) return verso === 'inizio' ? prima : dopo;
+  if (vuotoPrima) return prima;
+  if (vuotoDopo) return dopo;
+  tr.split($pos.start() + scarto);
+  return $pos.start() + scarto + 1;
+}
+
+/**
+ * Una sottosezione bando figlio vuota nel punto del cursore (020 FR-002): al
+ * posto di una riga vuota, altrimenti fra due righe, dividendo quella col
+ * cursore se serve. Da una tabella o da un riquadro gia' presente si va sotto.
+ */
 export function comandoAggiungiSottosezione(campo: string): Command {
   return (stato, dispatch) => {
-    const segmenti = segmentiSezione(stato.doc);
-    if (segmenti.some(({ nodo }) => nodo.type === N['sottosezione'])) return false;
-    const { from } = stato.selection;
-    const segmento = segmenti.find(({ da, a }) => from >= da && from < a);
-    const pos = segmento
-      ? from <= segmento.da + 1
-        ? segmento.da
-        : segmento.a
-      : stato.doc.content.size;
+    if (!dispatch) return true;
+    const { $to } = stato.selection;
+    const nodo = N['sottosezione'].create({ ripetiPer: campo }, N['paragrafo'].create());
+    const tr = stato.tr;
+    let pos: number;
+    if ($to.depth === 1 && $to.parent.isTextblock && !$to.parent.textContent.trim()) {
+      pos = $to.before(1);
+      tr.replaceWith(pos, $to.after(1), nodo);
+    } else {
+      pos = confineBlocco(tr, $to.pos, 'fine');
+      tr.insert(pos, nodo);
+    }
+    tr.setSelection(TextSelection.create(tr.doc, pos + 2));
+    dispatch(tr.scrollIntoView());
+    return true;
+  };
+}
+
+/** La selezione puo' diventare una sottosezione: testo comune, non solo celle di una tabella. */
+export function selezionePerSottosezione(stato: EditorState): boolean {
+  const { $from, $to, empty } = stato.selection;
+  if (empty) return false;
+  let conRiquadro = false;
+  stato.doc.nodesBetween($from.pos, $to.pos, (nodo) => {
+    conRiquadro ||= nodo.type === N['sottosezione'];
+    return !conRiquadro;
+  });
+  if (conRiquadro) return false;
+  const stessaTabella = $from.depth > 1 && $to.depth > 1 && $from.before(1) === $to.before(1);
+  return !stessaTabella && !!stato.doc.textBetween($from.pos, $to.pos, '\n', '\n').trim();
+}
+
+/**
+ * Il testo selezionato diventa la sottosezione bando figlio, nello stesso
+ * punto (020 FR-007). Non vale se contiene una riga di tabella gia' ripetuta, che
+ * nella sottosezione non puo' stare.
+ */
+export function comandoSelezioneInSottosezione(campo: string): Command {
+  return (stato, dispatch) => {
+    if (!selezionePerSottosezione(stato)) return false;
+    const tr = stato.tr;
+    const fineIniziale = confineBlocco(tr, stato.selection.to, 'fine');
+    const passi = tr.steps.length;
+    const inizio = confineBlocco(tr, stato.selection.from, 'inizio');
+    const fine = tr.mapping.slice(passi).map(fineIniziale);
+    if (fine <= inizio) return false;
+    const contenuto = tr.doc.slice(inizio, fine).content;
+    let ripetuta = false;
+    contenuto.descendants((nodo) => {
+      ripetuta ||= !!nodo.attrs['ripeti_per'];
+    });
+    if (ripetuta) return false;
     if (dispatch) {
-      const nodo = N['sottosezione'].create({ ripetiPer: campo }, N['paragrafo'].create());
-      const tr = stato.tr.insert(pos, nodo);
-      tr.setSelection(TextSelection.create(tr.doc, pos + 2));
+      tr.replaceWith(inizio, fine, N['sottosezione'].create({ ripetiPer: campo }, contenuto));
+      tr.setSelection(Selection.near(tr.doc.resolve(inizio + 1)));
       dispatch(tr.scrollIntoView());
     }
     return true;
   };
 }
 
-export function comandoSottosezione(azione: 'su' | 'giu' | 'rimuovi' | 'prima' | 'dopo'): Command {
+/** I comandi del riquadro che comincia in `pos`. */
+export function comandoSottosezione(
+  azione: 'su' | 'giu' | 'rimuovi' | 'prima' | 'dopo',
+  pos: number,
+): Command {
   return (stato, dispatch) => {
     const segmenti = segmentiSezione(stato.doc);
-    const indice = segmenti.findIndex(({ nodo }) => nodo.type === N['sottosezione']);
+    const indice = segmenti.findIndex(
+      ({ nodo, da }) => da === pos && nodo.type === N['sottosezione'],
+    );
     if (indice < 0) return false;
     const { nodo, da, a } = segmenti[indice];
     if (azione === 'rimuovi') {

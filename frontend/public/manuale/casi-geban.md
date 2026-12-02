@@ -128,6 +128,6 @@ GEBAN: [Dimensioni generiche nel catalogo](../presa-atto-geban-dimensioni-catalo
 
 | Tema | Stato |
 |---|---|
-| Bandi con più articolazioni (tematiche, sedi) nello stesso documento | [Campi ripetibili](../contratto-dati.md#campi-ripetibili-080) del contratto 0.8.0. GEBAN aggiunge il campo `articolazioni` alle foglie, cerca il modello con `multiplo=true` e invia gli elementi nei `dati`. Il gestore impagina le articolazioni con una sottosezione bando figlio in ciascuna sezione interessata o con una riga di tabella ripetuta. |
+| Bandi con più articolazioni (tematiche, sedi) nello stesso documento | [Campi ripetibili](../contratto-dati.md#campi-ripetibili-080) del contratto 0.8.0. GEBAN aggiunge il campo `articolazioni` alle foglie, cerca il modello con `multiplo=true` e invia gli elementi nei `dati`. Il gestore impagina le articolazioni con una o più sottosezioni bando figlio in ciascuna sezione interessata o con una riga di tabella ripetuta. |
 | Discovery di collaudo per provare tipi documento e contesti diversi senza toccare GEBAN | Spec `015`, da implementare |
 | Autenticazione dell'endpoint discovery | Da concordare con GEBAN |

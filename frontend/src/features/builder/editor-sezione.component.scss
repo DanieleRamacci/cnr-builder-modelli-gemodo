@@ -8,6 +8,99 @@ app-editor-sezione {
   display: block;
 }
 
+.menu-selezione {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  border-radius: 6px;
+  background: #17324d;
+  box-shadow: 0 6px 18px rgb(16 24 40 / 25%);
+
+  button {
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: #fff;
+    font-size: 14px;
+    text-align: left;
+    max-width: 280px;
+
+    &:hover,
+    &:focus-visible {
+      background: #0066cc;
+    }
+  }
+}
+
+// Il "+" della sottosezione bando figlio (020), a cavallo del bordo sinistro
+// della sezione: fuori dal testo, all'altezza del cursore.
+.piu-figlio {
+  position: absolute;
+  z-index: 5;
+  bottom: 0;
+  left: calc(var(--foglio-mm, 0.3rem) * -4);
+  width: 0;
+  height: 0;
+
+  .piu {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #0066cc;
+    color: #fff;
+    font-size: 18px;
+    line-height: 1;
+    transform: translate(-50%, -50%);
+  }
+
+  .suggerimento,
+  .scelta-lista {
+    position: absolute;
+    top: 16px;
+    left: -13px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .suggerimento {
+    display: none;
+    background: #17324d;
+    color: #fff;
+  }
+
+  .piu:hover ~ .suggerimento,
+  .piu:focus-visible ~ .suggerimento {
+    display: block;
+  }
+
+  .scelta-lista {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #c5ced8;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
+
+    button {
+      padding: 6px;
+      border: 0;
+      background: none;
+      text-align: left;
+
+      &:hover,
+      &:focus-visible {
+        background: #e8f1fb;
+      }
+    }
+  }
+}
+
 .testo-sezione {
   --mm: var(--foglio-mm, 0.3rem);
 
@@ -68,6 +161,29 @@ app-editor-sezione {
   }
 
   .sottosezione-titolo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+
+    span {
+      flex: 1;
+    }
+
+    button {
+      padding: 0 6px;
+      border: 1px solid #5c89b5;
+      border-radius: 4px;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+
+      &:hover,
+      &:focus-visible {
+        background: #e8f1fb;
+      }
+    }
+
     color: #274c70;
     font:
       600 0.75rem/1.5 system-ui,
