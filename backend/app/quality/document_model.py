@@ -9,6 +9,7 @@ columns, and placeholders that are not declared by the model itself.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -18,7 +19,10 @@ from app.quality.manifest_loader import load_yaml
 from app.documentale.schemas import (
     CornicePagina,
     FrammentoTesto,
+    blocchi_con_figli,
+    blocco_con_contenuto,
     difetti_etichette,
+    frammenti_del_blocco,
     segnaposti_nei_frammenti,
 )
 from app.quality.schemas import BloccoDocumento, ModelloDocumentaleControllato, PosizionamentoBlocco, TipoBloccoDocumento
@@ -52,6 +56,7 @@ POSIZIONI_AMMESSE: dict[TipoBloccoDocumento, set[PosizionamentoBlocco]] = {
         PosizionamentoBlocco.COLUMN_LEFT,
         PosizionamentoBlocco.COLUMN_RIGHT,
     },
+    TipoBloccoDocumento.SOTTOSEZIONE_RIPETUTA: {PosizionamentoBlocco.BODY},
 }
 
 # Un tag (`<b>`, `</i>`, `<a href=...>`, `<br/>`) o un commento HTML. Il `<`
@@ -163,29 +168,57 @@ def violazioni_ripetizioni(
     di_elemento = {nome: campo for campo, sotto in ripetibili.items() for nome in segnaposti_elemento(campo, sotto)}
     impaginati: set[str] = set()
 
-    def fuori_ripetizione(dove: str, frammenti: list[FrammentoTesto]) -> None:
-        for nome in segnaposti_nei_frammenti(frammenti):
+    def dichiarati_senza_testo(blocco: BloccoDocumento) -> list[str]:
+        nel_testo = set(segnaposti_nei_frammenti(frammenti_del_blocco(blocco)))
+        return [nome for nome in blocco.placeholder_usati if nome not in nel_testo]
+
+    def fuori_ripetizione(dove: str, frammenti: list[FrammentoTesto], dichiarati: Sequence[str] = ()) -> None:
+        for nome in (*segnaposti_nei_frammenti(frammenti), *dichiarati):
             if nome in di_elemento:
                 violazioni.append(
                     f"{dove}: il segnaposto '{{{{{nome}}}}}' e' di un elemento di '{di_elemento[nome]}' "
                     "e sta solo in una sezione o in una riga di tabella ripetuta su quel campo"
                 )
 
-    def solo_elemento(dove: str, frammenti: list[FrammentoTesto], campo: str, contenitore: str) -> None:
+    def solo_elemento(
+        dove: str, frammenti: list[FrammentoTesto], campo: str, contenitore: str,
+        dichiarati: Sequence[str] = (),
+    ) -> None:
         ammessi = segnaposti_elemento(campo, ripetibili[campo])
-        for nome in segnaposti_nei_frammenti(frammenti):
+        for nome in (*segnaposti_nei_frammenti(frammenti), *dichiarati):
             if nome not in ammessi:
                 violazioni.append(
                     f"{dove}: il segnaposto '{{{{{nome}}}}}' non e' di un elemento di "
                     f"'{campo}'; in una {contenitore} vanno solo i suoi"
                 )
 
-    # 017 FR-002: la sezione bando figlio e' quella che si ripete; una seconda
-    # sullo stesso campo ripeterebbe i sottobandi due volte.
+    def valida_blocchi_ripetuti(
+        dove: str, campo: str, blocchi: list[BloccoDocumento], contenitore: str,
+    ) -> None:
+        for blocco in blocchi:
+            dove_blocco = f"{dove}, blocco {blocco.id}"
+            solo_elemento(dove_blocco, blocco.frammenti, campo, contenitore,
+                          dichiarati_senza_testo(blocco))
+            for indice, elemento in enumerate(blocco.elementi, start=1):
+                solo_elemento(f"{dove_blocco}, voce {indice}", elemento.frammenti, campo, contenitore)
+            for numero, riga in enumerate(blocco.righe, start=1):
+                if riga.ripeti_per is not None:
+                    violazioni.append(f"{dove_blocco}, riga {numero}: una riga ripetuta non sta in una {contenitore}")
+                    continue
+                for cella in riga.celle:
+                    solo_elemento(f"{dove_blocco}, riga {numero}", cella.frammenti, campo, contenitore)
+
+    # Il vincolo 017 continua a valere per il vecchio formato delle sezioni.
     sezione_figlio: dict[str, str] = {}
     for codice_sezione, ripeti_sezione, blocchi in sezioni:
+        dove_sezione = f"sezione {codice_sezione}"
+        sottosezioni = sum(blocco.tipo is TipoBloccoDocumento.SOTTOSEZIONE_RIPETUTA for blocco in blocchi)
+        if sottosezioni > 1:
+            violazioni.append(f"{dove_sezione}: è ammessa una sola sottosezione bando figlio")
         if ripeti_sezione is not None:
-            dove_sezione = f"sezione {codice_sezione}"
+            if sottosezioni:
+                violazioni.append(f"{dove_sezione}: una sezione già ripetuta non può avere sottosezioni ripetute")
+                continue
             if not multiplo:
                 violazioni.append(f"{dove_sezione}: un modello singolo non ha sezioni ripetute")
                 continue
@@ -200,23 +233,26 @@ def violazioni_ripetizioni(
                 continue
             sezione_figlio[ripeti_sezione] = codice_sezione
             impaginati.add(ripeti_sezione)
-            for blocco in blocchi:
-                dove = f"sezione {codice_sezione}, blocco {blocco.id}"
-                solo_elemento(dove, blocco.frammenti, ripeti_sezione, "sezione ripetuta")
-                for indice, elemento in enumerate(blocco.elementi):
-                    solo_elemento(f"{dove}, elemento {indice}", elemento.frammenti, ripeti_sezione, "sezione ripetuta")
-                for numero, riga in enumerate(blocco.righe, start=1):
-                    if riga.ripeti_per is not None:
-                        violazioni.append(
-                            f"{dove}, riga {numero}: una riga ripetuta non sta in una sezione ripetuta"
-                        )
-                        continue
-                    for cella in riga.celle:
-                        solo_elemento(f"{dove}, riga {numero}", cella.frammenti, ripeti_sezione, "sezione ripetuta")
+            valida_blocchi_ripetuti(dove_sezione, ripeti_sezione, blocchi, "sezione ripetuta")
             continue
         for blocco in blocchi:
-            dove = f"blocco {blocco.id}"
-            fuori_ripetizione(dove, blocco.frammenti)
+            dove = f"{dove_sezione}, blocco {blocco.id}"
+            if blocco.tipo is TipoBloccoDocumento.SOTTOSEZIONE_RIPETUTA:
+                campo = blocco.ripeti_per
+                if not multiplo:
+                    violazioni.append(f"{dove}: un modello singolo non ha sottosezioni ripetute")
+                    continue
+                if campo is None or campo not in ripetibili:
+                    violazioni.append(f"{dove}: '{campo}' non è un campo ripetibile del modello")
+                    continue
+                figli = blocco.blocchi or []
+                if any(blocco_con_contenuto(figlio) for figlio in figli):
+                    impaginati.add(campo)
+                elif pubblicazione:
+                    violazioni.append(f"{dove}: compila o rimuovi la sottosezione bando figlio vuota")
+                valida_blocchi_ripetuti(dove, campo, figli, "sottosezione ripetuta")
+                continue
+            fuori_ripetizione(dove, blocco.frammenti, dichiarati_senza_testo(blocco))
             for indice, elemento in enumerate(blocco.elementi):
                 fuori_ripetizione(f"{dove}, elemento {indice}", elemento.frammenti)
             ripetute_qui: dict[str, int] = {}
@@ -258,7 +294,18 @@ def violazioni_etichette(sezioni: list[tuple[str, str | None, list[BloccoDocumen
     """
     violazioni: list[str] = []
     for codice, _ripeti_per, blocchi in sezioni:
-        for blocco in blocchi:
+        interni = {id(b) for blocco in blocchi for b in (blocco.blocchi or [])}
+        for blocco in blocchi_con_figli(blocchi):
+            dove = f'Sezione "{codice}"'
+            if id(blocco) in interni:
+                dove += f", sottosezione, blocco {blocco.id}"
+                if blocco.tipo is TipoBloccoDocumento.TABELLA:
+                    for colonna in blocco.colonne:
+                        titolo = [FrammentoTesto(testo=colonna)]
+                        for nome in segnaposti_nei_frammenti(titolo):
+                            violazioni.append(f"{dove}: sposta {{{{{nome}}}}} dal titolo della colonna in una cella")
+                        for scritto, motivo in difetti_etichette(titolo):
+                            violazioni.append(f"{dove}, titolo di colonna: {scritto} non è un'etichetta valida: {motivo}")
             testi = [
                 blocco.frammenti,
                 *(voce.frammenti for voce in blocco.elementi),
@@ -267,12 +314,12 @@ def violazioni_etichette(sezioni: list[tuple[str, str | None, list[BloccoDocumen
             for frammenti in testi:
                 for scritto, motivo in difetti_etichette(frammenti):
                     violazioni.append(
-                        f'Sezione "{codice}": {scritto} non e\' un\'etichetta valida: {motivo}'
+                        f"{dove}: {scritto} non e' un'etichetta valida: {motivo}"
                     )
     return violazioni
 
 
-def violazioni_struttura_blocchi(blocchi: list[BloccoDocumento]) -> list[str]:
+def violazioni_struttura_blocchi(blocchi: list[BloccoDocumento], *, in_sottosezione: bool = False) -> list[str]:
     """Cio' che rende un blocco non ammesso nel formato, indipendentemente dai dati (012 T007).
 
     Separato dalla validazione dei segnaposto perche' e' un errore diverso:
@@ -286,6 +333,19 @@ def violazioni_struttura_blocchi(blocchi: list[BloccoDocumento]) -> list[str]:
     violazioni: list[str] = []
     for blocco in blocchi:
         dove = f"blocco {blocco.id}"
+        if blocco.tipo is TipoBloccoDocumento.SOTTOSEZIONE_RIPETUTA:
+            if in_sottosezione:
+                violazioni.append(f"{dove}: una sottosezione ripetuta non può contenerne un'altra")
+                continue
+            if blocco.ripeti_per is None or blocco.blocchi is None:
+                violazioni.append(f"{dove}: una sottosezione richiede ripeti_per e blocchi")
+            if any((blocco.frammenti, blocco.elementi, blocco.righe, blocco.colonne,
+                    blocco.asset_ref, blocco.placeholder_usati)):
+                violazioni.append(f"{dove}: il contenuto della sottosezione va in blocchi")
+            violazioni.extend(violazioni_struttura_blocchi(blocco.blocchi or [], in_sottosezione=True))
+            continue
+        if blocco.ripeti_per is not None or blocco.blocchi is not None:
+            violazioni.append(f"{dove}: ripeti_per e blocchi sono ammessi solo sulla sottosezione")
         _validate_frammenti(dove, blocco.frammenti, violazioni)
         _validate_righe(dove, blocco, violazioni)
         if blocco.tipo in _SENZA_FRAMMENTI and blocco.frammenti:
@@ -361,7 +421,7 @@ def validate_document_model(
     stili_ammessi = set(modello.stili_ammessi)
     placeholder_dichiarati = set(modello.placeholder_usati)
 
-    for blocco in modello.blocchi:
+    for blocco in blocchi_con_figli(modello.blocchi):
         _validate_blocco(blocco, asset_ids, violazioni)
         if blocco.stile is not None and stili_ammessi and blocco.stile not in stili_ammessi:
             violazioni.append(f"blocco {blocco.id}: stile '{blocco.stile}' non presente in stili_ammessi")

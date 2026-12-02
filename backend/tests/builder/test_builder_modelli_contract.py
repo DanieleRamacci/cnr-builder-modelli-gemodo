@@ -52,9 +52,7 @@ def test_contract_only_documents_routes_that_really_exist(contract):
     documentate = set(contract["paths"])
     assert documentate <= reali, documentate - reali
     # L'elenco resta esplicito perche' il router del builder serve anche rotte
-    # che appartengono ad **altri** contratti - `/integrazioni*` e' della 010,
-    # `/sezioni` della 003 - quindi qui non si puo' pretendere l'uguaglianza
-    # con tutto il router.
+    # che appartengono ad altri contratti, per esempio `/integrazioni*` della 010.
     assert documentate == {
         "/contesti",
         "/tipi-documento/{codiceTipoDocumento}/struttura-disponibile",
@@ -71,6 +69,7 @@ def test_contract_only_documents_routes_that_really_exist(contract):
         "/modelli/{modelloId}/versioni/{versioneId}/pubblica",
         "/modelli/{modelloId}/versioni/{versioneId}/sospendi",
         "/modelli/{modelloId}/versioni/{versioneId}/archivia",
+        "/modelli/{modelloId}/versioni/{versioneId}/sezioni",
         "/modelli/{modelloId}/versioni/{versioneId}/anteprima",
         "/modelli/{modelloId}/versioni/{versioneId}/impaginazione",
         "/profilo",

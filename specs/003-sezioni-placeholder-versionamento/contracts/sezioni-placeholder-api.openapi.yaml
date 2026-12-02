@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: GEBAN GEMODO Sezioni e Placeholder API
-  version: 0.3.0
+  version: 0.4.0
   description: >
     API interne builder protette da Keycloak JWT Bearer per sezioni della versione
     modello, template, modello documentale controllato, placeholder e schemi campi
@@ -222,59 +222,11 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
     SezioniResponse:
-      type: object
-      required: [modello_versione_id, stato_versione, modificabile, sezioni, documento]
-      properties:
-        modello_versione_id: {type: string, format: uuid}
-        stato_versione: {type: string}
-        modificabile:
-          type: boolean
-          description: >-
-            Vero solo in BOZZA. Il builder non deve dedurre da se' se il form
-            e' scrivibile: la regola vive nel backend e questa ne e' la
-            proiezione.
-        sezioni:
-          type: array
-          items:
-            $ref: "#/components/schemas/SezioneModello"
-        documento:
-          description: >-
-            Le sezioni concatenate in un unico ModelloDocumentaleControllato,
-            con i blocchi rinumerati progressivamente e i placeholder in unione.
-            E' la forma in cui il documento si **legge**; le sezioni sono il
-            modo in cui si **conserva**.
-          type: object
+      $ref: '../../002-builder-modelli/contracts/builder-modelli-api.openapi.yaml#/components/schemas/SezioniResponse'
     SostituisciSezioniRequest:
-      type: object
-      additionalProperties: false
-      required: [sezioni]
-      properties:
-        sezioni:
-          type: array
-          items:
-            $ref: "#/components/schemas/SezioneModello"
+      $ref: '../../002-builder-modelli/contracts/builder-modelli-api.openapi.yaml#/components/schemas/SostituisciSezioniRequest'
     SezioneModello:
-      type: object
-      additionalProperties: false
-      required: [codice, ordine, contenuto]
-      properties:
-        codice:
-          type: string
-          minLength: 1
-          maxLength: 128
-          description: Univoco nella versione.
-        ordine:
-          type: integer
-          minimum: 0
-        contenuto:
-          type: array
-          description: >-
-            Lista di BloccoDocumento (`app/documentale/schemas.py`), serializzata
-            cosi' com'e' nella colonna JSONB. Un tipo o un posizionamento fuori
-            dagli enum ammessi e' rifiutato con 400: il documento e' una
-            struttura controllata, non contenuto arbitrario.
-          items:
-            $ref: "#/components/schemas/BloccoDocumento"
+      $ref: '../../002-builder-modelli/contracts/builder-modelli-api.openapi.yaml#/components/schemas/SezioneModello'
     SezioneUpsertRequest:
       type: object
       required: [ordine, obbligatoria, contenuto]
@@ -291,30 +243,7 @@ components:
         contenuto:
           $ref: "#/components/schemas/ContenutoStrutturato"
     BloccoDocumento:
-      type: object
-      additionalProperties: false
-      required: [id, tipo, posizionamento]
-      properties:
-        id: {type: string}
-        tipo:
-          type: string
-          enum: [INTESTAZIONE, LOGO, TITOLO, PARAGRAFO, TABELLA, COLONNE, FIRMA, FOOTER, INTERRUZIONE_PAGINA]
-        contenuto: {type: string, nullable: true}
-        posizionamento:
-          type: string
-          enum: [TOP, BODY, BOTTOM_LEFT, BOTTOM_RIGHT, BOTTOM_CENTER, INLINE, COLUMN_LEFT, COLUMN_RIGHT]
-        ordine: {type: integer, default: 0}
-        stile: {type: string, nullable: true}
-        placeholder_usati:
-          type: array
-          items: {type: string}
-        regole_layout:
-          type: object
-          additionalProperties: {type: string}
-        asset_ref: {type: string, nullable: true}
-        colonne:
-          type: array
-          items: {type: string}
+      $ref: '../../002-builder-modelli/contracts/builder-modelli-api.openapi.yaml#/components/schemas/BloccoDocumento'
     ContenutoStrutturato:
       type: object
       required: [blocchi]

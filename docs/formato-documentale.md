@@ -21,12 +21,13 @@ Una **versione** di un modello contiene una sequenza ordinata di **sezioni**
 sequenza ordinata di **blocchi**. La sezione ha un nome (`codice`, libero fino
 a 128 caratteri, unico nella versione) e un `ordine`.
 
-In un modello multiplo una sezione può dichiarare `ripeti_per`, il codice di un
-campo ripetibile: nel PDF la sezione esce una volta per ogni elemento, nell'ordine
-dei dati (vedi [Campi ripetibili](contratto-dati.md#campi-ripetibili-080)).
-Senza `ripeti_per` la sezione esce una volta. Nel builder la prima è la
-**sezione bando figlio**, la seconda la **sezione bando genitore**; per ogni
-campo ripetibile è ammessa una sola sezione bando figlio.
+Una sezione di un modello multiplo può contenere un blocco
+`SOTTOSEZIONE_RIPETUTA` tra i blocchi di contenuto comune. Il blocco indica con
+`ripeti_per` il campo ripetibile e con `blocchi` il contenuto da riprodurre al
+suo posto, una volta per elemento e nell’ordine dei dati. Ogni sezione può
+contenere una sottosezione. Sezioni diverse possono usare lo stesso campo.
+Il `ripeti_per` sulla sezione completa resta supportato per le versioni
+precedenti. [Campi ripetibili](contratto-dati.md#campi-ripetibili-080)
 
 La **cornice di pagina** (logo, intestazione, piè di pagina) non è un blocco:
 appartiene al tipo documento e si configura a parte (vedi sotto).
@@ -78,7 +79,34 @@ esistenti sono stati convertiti dalla migrazione `0024`.
 | `FIRMA` | `BOTTOM_LEFT`, `BOTTOM_RIGHT`, `BOTTOM_CENTER` | |
 | `INTERRUZIONE_PAGINA` | `BODY` | nessun testo |
 | `TABELLA` | `BODY` | richiede `colonne` |
+| `SOTTOSEZIONE_RIPETUTA` | `BODY` | richiede il campo `ripeti_per` e l’array `blocchi` |
 | `LOGO`, `INTESTAZIONE`, `FOOTER`, `COLONNE` | vedi `POSIZIONI_AMMESSE` | per ciò che compare una volta sola; ciò che si ripete su ogni pagina è la cornice |
+
+### Sottosezione bando figlio
+
+```json
+{
+  "id": "requisiti-figli",
+  "tipo": "SOTTOSEZIONE_RIPETUTA",
+  "posizionamento": "BODY",
+  "ordine": 1,
+  "ripeti_per": "articolazioni",
+  "blocchi": [
+    {
+      "id": "requisiti-sede",
+      "tipo": "PARAGRAFO",
+      "posizionamento": "BODY",
+      "ordine": 0,
+      "frammenti": [{ "testo": "Sede: {{articolazioni.campi.sede_lavoro}}" }]
+    }
+  ]
+}
+```
+
+I blocchi figli usano i segnaposto della lista dichiarata e possono includere
+elenchi e tabelle con righe fisse. La struttura ha un solo livello di
+annidamento. La validazione rifiuta sottosezioni o righe ripetute interne e
+richiede contenuto prima della pubblicazione.
 
 ## Frammento
 
@@ -118,9 +146,10 @@ quindi si legge anche su carta. Ogni altro schema (`javascript:`, `file:`...)
   pieno al primo livello, vuoto al secondo).
 - **Nessuna voce porta il proprio numero.** Lo calcola la resa: inserendo una
   voce in mezzo, le successive si rinumerano. Il contatore del primo livello
-  prosegue fra gli elenchi della stessa sezione e riparte all'inizio di ogni
-  sezione, di ogni copia di una sezione ripetuta e a ogni blocco `TITOLO`; quello del secondo livello riparte a ogni
-  voce di primo livello. Le voci puntate non consumano numeri.
+  prosegue fra gli elenchi dello stesso ambito e riparte a ogni sezione, a
+  ogni copia della sottosezione e a ogni blocco `TITOLO`. Dopo una sottosezione
+  riprende la numerazione del contenuto comune. Il secondo livello riparte a
+  ogni voce di primo livello. Le voci puntate non consumano numeri.
 - Rientri come in Word: marcatore a 0,63 cm, testo a 1,27 cm, più 1,27 cm per
   il secondo livello. Il testo che va a capo resta allineato al testo.
 

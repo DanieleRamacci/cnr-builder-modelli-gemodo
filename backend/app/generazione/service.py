@@ -86,6 +86,7 @@ class GenerazioneDocumentiService:
                 contenuto = render_documento(
                     titolo=titolo, blocchi=blocchi,
                     inizi_sezione=espanso.inizi_sezione,
+                    ambiti_elenco=espanso.ambiti_elenco,
                     cornice=builder_repository.cornice_del_tipo(version),
                     logo=builder_repository.logo_del_tipo(version),
                     riferimento_documentale=riferimento,

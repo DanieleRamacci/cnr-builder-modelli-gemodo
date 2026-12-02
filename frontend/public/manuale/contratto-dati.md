@@ -525,20 +525,19 @@ della 0.8.0. Il gestore può creare il multiplo partendo dal testo del singolo
 
 Il builder mostra i campi principali sotto "Segnaposto bando genitore" e,
 separato, un gruppo "Segnaposto bando figlio" per ogni campo ripetibile, con la
-sua `etichetta`; anche il menu `/` li divide in "Bando genitore" e "Bando
-figlio". Un segnaposto già presente nel testo resta usabile e porta il segno
+etichetta. Il menu `/` propone i segnaposto del contenuto in cui si trova il
+cursore. Un segnaposto già presente nel testo resta usabile e porta il segno
 "già usata" con il numero di volte. Un solo documento
 per richiesta, qualunque sia il numero di elementi.
 
 Gli elementi si impaginano in due modi, anche insieme nello stesso modello:
 
-- la **sezione bando figlio** (sezione ripetuta, `ripeti_per`): il gestore
-  sceglie per la sezione il tipo "Sezione bando figlio"; nel PDF la sezione
-  intera (testo, elenchi, tabelle) esce una volta per elemento, nell'ordine dei
-  dati, al posto in cui sta nel documento. Serve per esempio a scrivere un
-  articolo per tematica. Ne è ammessa **una** per campo ripetibile: è quella
-  che si ripete. Le altre sono sezioni bando genitore ed escono una volta;
-- una **riga di tabella ripetuta**, in una sezione bando genitore: inserendo
+- il gestore usa **Aggiungi sottosezione bando figlio** nella sezione e
+  compila il testo ripetuto con capoversi, elenchi o tabelle fisse. Il PDF
+  inserisce la sottosezione in quel punto una volta per figlio, nell’ordine
+  ricevuto, e rende una volta il resto della sezione. Ogni sezione può avere
+  una sottosezione. Più sezioni possono usare la stessa lista;
+- una **riga di tabella ripetuta** nel contenuto comune: inserendo
   una tabella il gestore sceglie "Tabella fissa" o "Tabella con riga ripetuta
   per ogni bando figlio", e può cambiare ogni riga fra "Riga fissa" e "Riga
   ripetuta per ogni bando figlio"; nel PDF la riga ripetuta esce una volta per
@@ -546,7 +545,7 @@ Gli elementi si impaginano in due modi, anche insieme nello stesso modello:
   esempio un totale). Nell'editor la riga ripetuta è evidenziata e porta la
   scritta "per ogni bando figlio".
 
-Nella sezione o nella riga ripetuta i segnaposti si riferiscono all'elemento:
+Nella sottosezione o nella riga ripetuta i segnaposti si riferiscono all'elemento.
 
 | Segnaposto | Valore |
 |---|---|
@@ -556,22 +555,21 @@ Nella sezione o nella riga ripetuta i segnaposti si riferiscono all'elemento:
 
 Regole controllate prima della pubblicazione:
 
-- i segnaposti di un elemento stanno solo in una sezione o in una riga ripetuta
-  sul loro campo, e lì non vanno segnaposti del padre: uscirebbero uguali in
-  ogni copia, e vanno in una sezione o in una riga fissa;
-- in una sezione ripetuta non si mette una riga di tabella ripetuta;
-- una sola sezione ripetuta (bando figlio) per campo ripetibile;
+- i segnaposti di un elemento stanno nella sottosezione o nella riga ripetuta
+  della lista corrispondente. I segnaposti del genitore stanno nel contenuto comune;
+- ciascuna sottosezione può contenere testo, elenchi e tabelle con righe fisse;
 - `{{articolazioni}}` da solo non è un segnaposto: una lista non si stampa
   com'è;
-- un modello multiplo deve avere, per ogni campo ripetibile, almeno una sezione
-  ripetuta o una riga ripetuta;
+- un modello multiplo deve avere, per ogni campo ripetibile, almeno una
+  sottosezione compilata o una riga ripetuta;
 - nella stessa tabella una sola riga ripetuta per campo; in tabelle diverse si
   può, e il builder lo segnala come avviso.
 
-L'anteprima della bozza mostra due elementi d'esempio, (1) e (2), così si vede
-la ripetizione, e una nota sopra il PDF dice quale sezione e quali tabelle si
-ripetono; l'editor mostra la sezione ripetuta una volta, con il bordo a
-tratti, e misura i fogli su una copia.
+L’anteprima della bozza mostra due figli d’esempio, (1) e (2), e indica in
+quali sottosezioni e righe di tabella compaiono. L’editor mostra una sola
+sottosezione, evidenziata da un bordo a tratti. Le versioni precedenti con
+una sezione interamente ripetuta conservano il comportamento originario in
+generazione. Il builder le apre come sottosezioni nelle bozze modificabili.
 
 ## Esempi completi
 

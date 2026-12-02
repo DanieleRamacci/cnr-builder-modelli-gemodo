@@ -26,7 +26,8 @@ app-editor-sezione {
 
   // Bootstrap Italia da' ai `<p>` un corpo e un'interlinea propri, piu'
   // grandi: qui valgono quelli del PDF, per tutti i blocchi.
-  > * {
+  > *,
+  .sottosezione-testo > * {
     margin: 0 0 calc(var(--mm) * 2);
     font-size: inherit;
     line-height: inherit;
@@ -41,12 +42,14 @@ app-editor-sezione {
     outline: 0 !important;
   }
 
-  > li {
+  > li,
+  .sottosezione-testo > li {
     margin-bottom: var(--mm);
   }
 
   // Dopo l'ultima voce il renderer lascia 1 mm in piu'.
-  > li:has(+ :not(li)) {
+  > li:has(+ :not(li)),
+  .sottosezione-testo > li:has(+ :not(li)) {
     margin-bottom: calc(var(--mm) * 2);
   }
 
@@ -55,6 +58,21 @@ app-editor-sezione {
     content: 'Scrivi qui il testo della sezione';
     color: #9aa5af;
     pointer-events: none;
+  }
+
+  [data-sottosezione] {
+    position: relative;
+    outline: 1px dashed #5c89b5;
+    outline-offset: 3px;
+    background: #f4f8fc;
+  }
+
+  .sottosezione-titolo {
+    color: #274c70;
+    font:
+      600 0.75rem/1.5 system-ui,
+      sans-serif;
+    user-select: none;
   }
 
   strong {

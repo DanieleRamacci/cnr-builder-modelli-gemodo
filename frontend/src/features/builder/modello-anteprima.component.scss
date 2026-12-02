@@ -639,63 +639,6 @@
     text-transform: uppercase;
   }
 
-  // 014 FR-016i: titolo della sezione e scelta della ripetizione sulla stessa riga.
-  .section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin: 2px 0 8px;
-
-    h3 {
-      margin: 0;
-    }
-  }
-
-  // 017 FR-003: il tipo di sezione in evidenza in cima alla sezione.
-  .tipo-sezione {
-    display: grid;
-    grid-template-columns: auto minmax(0, 320px);
-    gap: 4px 10px;
-    align-items: center;
-    margin: 6px 0 10px;
-    padding: 8px 10px;
-    border: 1px solid #c5d7ea;
-    border-radius: 6px;
-    background: #f4f8fc;
-
-    &.figlio {
-      border-color: #0066cc;
-      background: #e8f1fb;
-    }
-  }
-
-  .tipo-sezione-label {
-    color: var(--td-ink-900);
-    font-size: 13px;
-    font-weight: 700;
-  }
-
-  .ripeti-sezione {
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .tipo-sezione-nota {
-    grid-column: 1 / -1;
-    margin: 0;
-    color: #3d4f61;
-    font-size: 12.5px;
-  }
-
-  // Una sezione ripetuta si riconosce senza leggere il menu: il bordo a
-  // tratti dice che nel PDF ne escono piu' copie.
-  &.ripetuta {
-    border-style: dashed;
-    border-left: 3px solid var(--td-primary);
-  }
-
   .editor-text {
     margin: 0 0 calc(var(--foglio-mm) * 2);
     color: #1c2024;

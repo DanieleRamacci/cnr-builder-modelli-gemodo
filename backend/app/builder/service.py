@@ -1299,6 +1299,7 @@ class BuilderService:
             titolo=f"{modello.tipo_documento.nome} - {modello.nome}",
             blocchi=sostituisci_placeholder(espanso.blocchi, dati),
             inizi_sezione=espanso.inizi_sezione,
+            ambiti_elenco=espanso.ambiti_elenco,
             anteprima=True,
             cornice=builder_repository.cornice_del_tipo(versione),
             logo=builder_repository.logo_del_tipo(versione),

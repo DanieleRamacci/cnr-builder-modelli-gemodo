@@ -20,13 +20,7 @@ import {
   type MarkType,
   type Node as NodoPm,
 } from 'prosemirror-model';
-import {
-  EditorState,
-  Plugin,
-  TextSelection,
-  type Command,
-  type Selection,
-} from 'prosemirror-state';
+import { EditorState, Plugin, TextSelection, type Command, Selection } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { baseKeymap, chainCommands, splitBlockAs, toggleMark } from 'prosemirror-commands';
 import { keymap } from 'prosemirror-keymap';
@@ -61,7 +55,15 @@ export type BloccoDocumento = {
   asset_ref?: string | null;
   colonne?: string[];
   righe?: RigaTabella[];
+  ripeti_per?: string;
+  blocchi?: BloccoDocumento[];
 };
+
+export const SOTTOSEZIONE_RIPETUTA = 'SOTTOSEZIONE_RIPETUTA';
+
+export function blocchiConFigli(blocchi: BloccoDocumento[]): BloccoDocumento[] {
+  return blocchi.flatMap((blocco) => [blocco, ...(blocco.blocchi ?? [])]);
+}
 
 /** Una riga di tabella (014): `ripeti_per` la ripete per ogni elemento di quel campo. */
 export type RigaTabella = {
@@ -164,6 +166,9 @@ export function numeraElenchi(
   const contatore = new Contatore();
   for (const blocco of blocchi) {
     if (blocco.tipo === 'TITOLO' || inizi.has(blocco.ordine)) contatore.azzera();
+    if (blocco.tipo === SOTTOSEZIONE_RIPETUTA) {
+      for (const [figlio, voci] of numeraElenchi(blocco.blocchi ?? [])) marcatori.set(figlio, voci);
+    }
     if (blocco.tipo !== 'ELENCO') continue;
     marcatori.set(
       blocco,
@@ -255,7 +260,7 @@ function leggiAttributiTesto(elemento: HTMLElement): Partial<AttributiTesto> {
 
 export const schema = new Schema({
   nodes: {
-    doc: { content: 'blocco+' },
+    doc: { content: 'blocco+ (sottosezione blocco*)? | sottosezione blocco*' },
     // Il primo del gruppo e' il blocco che nasce da Invio a fine titolo.
     paragrafo: {
       group: 'blocco',
@@ -359,6 +364,35 @@ export const schema = new Schema({
           contenteditable: 'false',
         },
         ['span', 'Interruzione di pagina'],
+      ],
+    },
+    sottosezione: {
+      content: 'blocco+',
+      attrs: { id: { default: null }, ripetiPer: {} },
+      defining: true,
+      isolating: true,
+      parseDOM: [
+        {
+          tag: 'section[data-sottosezione]',
+          contentElement: '.sottosezione-testo',
+          getAttrs: (dom) => ({
+            id: (dom as HTMLElement).getAttribute('data-block-id'),
+            ripetiPer: (dom as HTMLElement).getAttribute('data-sottosezione'),
+          }),
+        },
+      ],
+      toDOM: (nodo) => [
+        'section',
+        {
+          'data-sottosezione': nodo.attrs['ripetiPer'] as string,
+          'data-block-id': nodo.attrs['id'] as string,
+        },
+        [
+          'div',
+          { contenteditable: 'false', class: 'sottosezione-titolo' },
+          'Si ripete per ogni bando figlio',
+        ],
+        ['div', { class: 'sottosezione-testo' }, 0],
       ],
     },
     // Un blocco che l'editor non sa modificare (una tabella, un logo): resta
@@ -550,6 +584,14 @@ export function documentoDaBlocchi(blocchi: BloccoDocumento[]): NodoPm {
   for (const blocco of [...blocchi].sort((a, b) => a.ordine - b.ordine)) {
     const attrs = attributiDa(blocco);
     switch (blocco.tipo) {
+      case SOTTOSEZIONE_RIPETUTA:
+        nodi.push(
+          N['sottosezione'].create(
+            { id: blocco.id, ripetiPer: blocco.ripeti_per },
+            documentoDaBlocchi(blocco.blocchi ?? []).content,
+          ),
+        );
+        break;
       case 'PARAGRAFO':
         nodi.push(N['paragrafo'].create(attrs, inlineDaFrammenti(blocco.frammenti)));
         break;
@@ -639,8 +681,12 @@ const TIPO_DI_NODO: Record<string, string> = {
  * testo; le voci consecutive con lo stesso `id` sono un elenco.
  */
 export function blocchiDaDocumento(documento: NodoPm, prefisso = 'b'): BloccoDocumento[] {
-  const blocchi: BloccoDocumento[] = [];
   const generatore = new GeneratoreId(prefisso, idPresenti(documento));
+  return leggiBlocchi(documento, generatore);
+}
+
+function leggiBlocchi(documento: NodoPm, generatore: GeneratoreId): BloccoDocumento[] {
+  const blocchi: BloccoDocumento[] = [];
   let elenco: BloccoDocumento | null = null;
   documento.forEach((nodo) => {
     const attrs = nodo.attrs as AttributiTesto & { livello: 0 | 1; marcatore: TipoMarcatore };
@@ -661,6 +707,19 @@ export function blocchiDaDocumento(documento: NodoPm, prefisso = 'b'): BloccoDoc
       return;
     }
     elenco = null;
+    if (nodo.type === N['sottosezione']) {
+      blocchi.push({
+        id: attrs.id ?? generatore.nuovo(),
+        tipo: SOTTOSEZIONE_RIPETUTA,
+        posizionamento: 'BODY',
+        ordine: 0,
+        frammenti: [],
+        placeholder_usati: [],
+        ripeti_per: nodo.attrs['ripetiPer'] as string,
+        blocchi: leggiBlocchi(nodo, generatore),
+      });
+      return;
+    }
     if (nodo.type === N['interruzione']) {
       blocchi.push({
         ...baseBlocco(
@@ -745,16 +804,19 @@ export function impronta(blocchi: BloccoDocumento[]): string {
           riga.ripeti_per ?? null,
           riga.celle.map((cella) => normalizzaFrammenti(cella.frammenti)),
         ]),
+        blocco.ripeti_per ?? null,
+        blocco.blocchi ? impronta(blocco.blocchi) : null,
       ]),
   );
 }
 
 function idPresenti(documento: NodoPm): Set<string> {
   const id = new Set<string>();
-  documento.forEach((nodo) => {
+  documento.descendants((nodo) => {
     const valore = (nodo.attrs['id'] ?? (nodo.attrs['blocco'] as BloccoDocumento | null)?.id) as
       string | null | undefined;
     if (valore) id.add(valore);
+    return nodo.type === N['sottosezione'];
   });
   return id;
 }
@@ -790,30 +852,38 @@ function pluginId(prefisso: () => string): Plugin {
       const generatore = new GeneratoreId(prefisso(), idPresenti(stato.doc));
       const visti = new Set<string>();
       const tr = stato.tr;
-      // L'elenco in corso: l'id che le sue voci avevano, e quello che hanno ora.
-      let elenco: { originale: string | null; assegnato: string } | null = null;
-      stato.doc.forEach((nodo, pos) => {
-        if (nodo.type === N['riservato']) {
-          visti.add((nodo.attrs['blocco'] as BloccoDocumento).id);
-          elenco = null;
-          return;
-        }
-        const id = nodo.attrs['id'] as string | null;
-        const voce = nodo.type === N['voce'];
-        if (voce && elenco && elenco.originale === id) {
-          if (id !== elenco.assegnato) {
-            tr.setNodeMarkup(pos, undefined, { ...nodo.attrs, id: elenco.assegnato });
+      const visita = (contenitore: NodoPm, inizio: number): void => {
+        // Le voci consecutive conservano lo stesso id all'interno di un ambito.
+        let elenco: { originale: string | null; assegnato: string } | null = null;
+        contenitore.forEach((nodo, offset) => {
+          const pos = inizio + offset;
+          if (nodo.type === N['riservato']) {
+            const blocco = nodo.attrs['blocco'] as BloccoDocumento;
+            const id = visti.has(blocco.id) ? generatore.nuovo() : blocco.id;
+            if (id !== blocco.id) tr.setNodeMarkup(pos, undefined, { blocco: { ...blocco, id } });
+            visti.add(id);
+            elenco = null;
+            return;
           }
-          return;
-        }
-        let assegnato = id;
-        if (!assegnato || visti.has(assegnato)) {
-          assegnato = generatore.nuovo();
-          tr.setNodeMarkup(pos, undefined, { ...nodo.attrs, id: assegnato });
-        }
-        visti.add(assegnato);
-        elenco = voce ? { originale: id, assegnato } : null;
-      });
+          const id = nodo.attrs['id'] as string | null;
+          const voce = nodo.type === N['voce'];
+          if (voce && elenco && elenco.originale === id) {
+            if (id !== elenco.assegnato) {
+              tr.setNodeMarkup(pos, undefined, { ...nodo.attrs, id: elenco.assegnato });
+            }
+            return;
+          }
+          let assegnato = id;
+          if (!assegnato || visti.has(assegnato)) {
+            assegnato = generatore.nuovo();
+            tr.setNodeMarkup(pos, undefined, { ...nodo.attrs, id: assegnato });
+          }
+          visti.add(assegnato);
+          elenco = voce ? { originale: id, assegnato } : null;
+          if (nodo.type === N['sottosezione']) visita(nodo, pos + 1);
+        });
+      };
+      visita(stato.doc, 0);
       return tr.docChanged ? tr : null;
     },
   });
@@ -824,18 +894,23 @@ const pluginMarcatori = new Plugin({
   props: {
     decorations: (stato) => {
       const decorazioni: Decoration[] = [];
-      const contatore = new Contatore();
-      stato.doc.forEach((nodo, pos) => {
-        if (nodo.type === N['titolo']) contatore.azzera();
-        if (nodo.type !== N['voce']) return;
-        const marcatore = contatore.voce(
-          nodo.attrs['livello'] as 0 | 1,
-          nodo.attrs['marcatore'] as TipoMarcatore,
-        );
-        decorazioni.push(
-          Decoration.node(pos, pos + nodo.nodeSize, { 'data-marcatore': marcatore }),
-        );
-      });
+      const visita = (contenitore: NodoPm, inizio: number): void => {
+        const contatore = new Contatore();
+        contenitore.forEach((nodo, offset) => {
+          const pos = inizio + offset;
+          if (nodo.type === N['sottosezione']) visita(nodo, pos + 1);
+          if (nodo.type === N['titolo']) contatore.azzera();
+          if (nodo.type !== N['voce']) return;
+          const marcatore = contatore.voce(
+            nodo.attrs['livello'] as 0 | 1,
+            nodo.attrs['marcatore'] as TipoMarcatore,
+          );
+          decorazioni.push(
+            Decoration.node(pos, pos + nodo.nodeSize, { 'data-marcatore': marcatore }),
+          );
+        });
+      };
+      visita(stato.doc, 0);
       return DecorationSet.create(stato.doc, decorazioni);
     },
   },
@@ -911,23 +986,28 @@ export function pluginEtichette(ammessi: () => ReadonlySet<string> | null): Plug
  * Una selezione che finisce all'inizio di un capoverso non lo tocca, come in
  * Word con il triplo clic.
  */
+function blocchiAlLivello(stato: EditorState): { nodo: NodoPm; pos: number }[] {
+  const { $from } = stato.selection;
+  const dentro = $from.depth > 0 && $from.node(1).type === N['sottosezione'];
+  const contenitore = dentro ? $from.node(1) : stato.doc;
+  const inizio = dentro ? $from.start(1) : 0;
+  const blocchi: { nodo: NodoPm; pos: number }[] = [];
+  contenitore.forEach((nodo, offset) => blocchi.push({ nodo, pos: inizio + offset }));
+  return blocchi;
+}
+
 function blocchiSelezionati(stato: EditorState): { nodo: NodoPm; pos: number }[] {
   const { from, to, empty, $to } = stato.selection;
   const fine = empty
     ? from + 1
-    : $to.depth === 1 && $to.parentOffset === 0 && to > from
+    : $to.parent.isTextblock && $to.parentOffset === 0 && to > from
       ? to - 1
       : to;
-  const trovati: { nodo: NodoPm; pos: number }[] = [];
-  stato.doc.forEach((nodo, pos) => {
-    if (pos < Math.max(fine, from + 1) && pos + nodo.nodeSize > from) trovati.push({ nodo, pos });
-  });
-  if (!trovati.length)
-    trovati.push({
-      nodo: stato.doc.lastChild!,
-      pos: stato.doc.content.size - stato.doc.lastChild!.nodeSize,
-    });
-  return trovati;
+  const blocchi = blocchiAlLivello(stato);
+  const trovati = blocchi.filter(
+    ({ nodo, pos }) => pos < Math.max(fine, from + 1) && pos + nodo.nodeSize > from,
+  );
+  return trovati.length ? trovati : blocchi.slice(-1);
 }
 
 /** Con il solo cursore in una voce, tutte le voci del suo elenco. */
@@ -939,8 +1019,7 @@ function elencoIntero(
     return blocchi;
   }
   const id = blocchi[0].nodo.attrs['id'] as string | null;
-  const tutti: { nodo: NodoPm; pos: number }[] = [];
-  stato.doc.forEach((nodo, pos) => tutti.push({ nodo, pos }));
+  const tutti = blocchiAlLivello(stato);
   let inizio = tutti.findIndex((voce) => voce.pos === blocchi[0].pos);
   let fine = inizio;
   const stesso = (i: number) =>
@@ -988,6 +1067,7 @@ export type StatoSelezione = {
   stile: string;
   allineamento: Allineamento | null;
   marchi: Record<AttributoEnfasi, boolean>;
+  sottosezione: string | null;
   /** 014: il cursore in una tabella, con la riga e se si ripete. */
   tabella: {
     riga: number;
@@ -1012,6 +1092,7 @@ export function statoSelezione(stato: EditorState): StatoSelezione {
       corsivo: marchi(M['corsivo']),
       sottolineato: marchi(M['sottolineato']),
     },
+    sottosezione: sottosezioneAlCursore(stato),
     tabella: (() => {
       const posizione = posizioneInTabella(stato);
       return posizione
@@ -1023,6 +1104,100 @@ export function statoSelezione(stato: EditorState): StatoSelezione {
           }
         : null;
     })(),
+  };
+}
+
+export function sottosezioneAlCursore(
+  stato: EditorState,
+  pos = stato.selection.from,
+): string | null {
+  const $pos = stato.doc.resolve(pos);
+  return $pos.depth > 0 && $pos.node(1).type === N['sottosezione']
+    ? ($pos.node(1).attrs['ripetiPer'] as string)
+    : null;
+}
+
+/** I confini esterni di ogni blocco, compreso un intero elenco. */
+function segmentiSezione(doc: NodoPm): { nodo: NodoPm; da: number; a: number }[] {
+  const segmenti: { nodo: NodoPm; da: number; a: number }[] = [];
+  doc.forEach((nodo, da) => {
+    const a = da + nodo.nodeSize;
+    const ultimo = segmenti.at(-1);
+    if (
+      ultimo?.nodo.type === N['voce'] &&
+      nodo.type === N['voce'] &&
+      ultimo.nodo.attrs['id'] === nodo.attrs['id']
+    ) {
+      ultimo.a = a;
+    } else {
+      segmenti.push({ nodo, da, a });
+    }
+  });
+  return segmenti;
+}
+
+export function comandoAggiungiSottosezione(campo: string): Command {
+  return (stato, dispatch) => {
+    const segmenti = segmentiSezione(stato.doc);
+    if (segmenti.some(({ nodo }) => nodo.type === N['sottosezione'])) return false;
+    const { from } = stato.selection;
+    const segmento = segmenti.find(({ da, a }) => from >= da && from < a);
+    const pos = segmento
+      ? from <= segmento.da + 1
+        ? segmento.da
+        : segmento.a
+      : stato.doc.content.size;
+    if (dispatch) {
+      const nodo = N['sottosezione'].create({ ripetiPer: campo }, N['paragrafo'].create());
+      const tr = stato.tr.insert(pos, nodo);
+      tr.setSelection(TextSelection.create(tr.doc, pos + 2));
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  };
+}
+
+export function comandoSottosezione(azione: 'su' | 'giu' | 'rimuovi' | 'prima' | 'dopo'): Command {
+  return (stato, dispatch) => {
+    const segmenti = segmentiSezione(stato.doc);
+    const indice = segmenti.findIndex(({ nodo }) => nodo.type === N['sottosezione']);
+    if (indice < 0) return false;
+    const { nodo, da, a } = segmenti[indice];
+    if (azione === 'rimuovi') {
+      if (dispatch) {
+        const tr =
+          segmenti.length === 1
+            ? stato.tr.replaceWith(da, a, N['paragrafo'].create())
+            : stato.tr.delete(da, a);
+        tr.setSelection(Selection.near(tr.doc.resolve(da)));
+        dispatch(tr.scrollIntoView());
+      }
+      return true;
+    }
+    if (azione === 'prima' || azione === 'dopo') {
+      if (dispatch) {
+        const pos = azione === 'prima' ? da : a;
+        const tr = stato.tr.insert(pos, N['paragrafo'].create());
+        tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+        dispatch(tr.scrollIntoView());
+      }
+      return true;
+    }
+    const vicino = segmenti[indice + (azione === 'su' ? -1 : 1)];
+    if (!vicino) return false;
+    if (dispatch) {
+      const altro = stato.doc.slice(vicino.da, vicino.a).content;
+      const su = azione === 'su';
+      const tr = stato.tr.replaceWith(
+        su ? vicino.da : da,
+        su ? a : vicino.a,
+        su ? Fragment.from(nodo).append(altro) : altro.append(Fragment.from(nodo)),
+      );
+      const inizio = su ? vicino.da : da + altro.size;
+      tr.setSelection(Selection.near(tr.doc.resolve(inizio + 1)));
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
   };
 }
 
@@ -1109,7 +1284,7 @@ export function comandoElenco(marcatore: TipoMarcatore, forza = false): Command 
     const blocchi = elencoIntero(stato, selezionati);
     const primo = blocchi[0];
     const $primo = stato.doc.resolve(primo.pos);
-    const precedente = $primo.index(0) > 0 ? stato.doc.child($primo.index(0) - 1) : null;
+    const precedente = $primo.nodeBefore;
     const id =
       primo.nodo.type === N['voce']
         ? (primo.nodo.attrs['id'] as string)
@@ -1146,7 +1321,7 @@ export function comandoLivello(livello: 0 | 1 | null): Command {
         // La prima voce di un elenco non puo' stare al secondo livello: non
         // avrebbe una voce sopra a cui appartenere.
         const $pos = stato.doc.resolve(pos);
-        const sopra = $pos.index(0) > 0 ? stato.doc.child($pos.index(0) - 1) : null;
+        const sopra = $pos.nodeBefore;
         if (nuovo === 1 && sopra?.type !== N['voce']) continue;
         const radice = radiceDi(nodo);
         tr.setNodeMarkup(pos, undefined, {
@@ -1282,7 +1457,7 @@ function posizioneCella(
  */
 export function comandoInserisciTabella(colonne = 3, ripetiPer: string | null = null): Command {
   return (stato, dispatch) => {
-    if (posizioneInTabella(stato)) return false;
+    if (posizioneInTabella(stato) || (ripetiPer && sottosezioneAlCursore(stato))) return false;
     const { nodo, pos } = blocchiSelezionati(stato).at(-1)!;
     if (dispatch) {
       const tabella = N['tabella'].create(null, [
@@ -1381,7 +1556,8 @@ export const comandoTogliColonna: Command = (stato, dispatch) => {
 export function comandoRipetiRiga(campo: string | null): Command {
   return (stato, dispatch) => {
     const posizione = posizioneInTabella(stato);
-    if (!posizione || posizione.intestazione) return false;
+    if (!posizione || posizione.intestazione || (campo && sottosezioneAlCursore(stato)))
+      return false;
     if (dispatch) {
       let pos = posizione.posTabella + 1;
       for (let i = 0; i < posizione.riga; i += 1) pos += posizione.tabella.child(i).nodeSize;
@@ -1442,12 +1618,12 @@ function spostaCella(verso: 1 | -1): Command {
  */
 export const comandoUnisciRighe: Command = (stato, dispatch) => {
   if (stato.selection.empty) return false;
-  const blocchi = blocchiSelezionati(stato).filter(({ nodo }) => testuale(nodo));
+  const blocchi = blocchiSelezionati(stato);
   const inizi = new Set(
     blocchi.flatMap(({ nodo }, i) => (i > 0 && nodo.type === N['voce'] ? [i] : [])),
   );
   const gruppi = gruppiDiRighe(
-    blocchi.map(({ nodo }) => nodo.textContent),
+    blocchi.map(({ nodo }) => (testuale(nodo) ? nodo.textContent : '')),
     inizi,
   ).filter((gruppo) => gruppo.length > 1);
   if (!gruppi.length) return false;
@@ -1521,9 +1697,9 @@ export function collegamentoIn(stato: EditorState, da: number, a: number): strin
 /** Il cursore in una voce, all'inizio del suo testo. */
 function voceAlCursore(stato: EditorState): { nodo: NodoPm; pos: number } | null {
   const { $from, empty } = stato.selection;
-  if (!empty || $from.depth !== 1) return null;
+  if (!empty || !$from.depth) return null;
   const nodo = $from.parent;
-  return nodo.type === N['voce'] ? { nodo, pos: $from.before(1) } : null;
+  return nodo.type === N['voce'] ? { nodo, pos: $from.before() } : null;
 }
 
 /**
@@ -1582,7 +1758,7 @@ const aCapo: Command = (stato, dispatch) => {
 /** Invio in una voce: la voce si divide, e la parte dopo e' una voce uguale. */
 const dividiVoce: Command = (stato, dispatch) => {
   const { $from } = stato.selection;
-  if ($from.depth !== 1 || $from.parent.type !== N['voce']) return false;
+  if ($from.parent.type !== N['voce']) return false;
   if (dispatch) {
     const tr = stato.tr;
     if (!stato.selection.empty) tr.deleteSelection();
@@ -1659,7 +1835,7 @@ export function tastiera(cronologia: Cronologia): Plugin[] {
  * porzione e' aperta ai due capi: il primo capoverso continua quello col
  * cursore e l'ultimo si salda al testo che segue, come in Word.
  */
-export function porzioneDaIncollare(incollati: BloccoIncollato[]): Slice {
+export function porzioneDaIncollare(incollati: BloccoIncollato[], aperta = true): Slice {
   const nodi: NodoPm[] = [];
   for (const incollato of incollati) {
     if (incollato.tipo === 'ELENCO') {
@@ -1675,7 +1851,7 @@ export function porzioneDaIncollare(incollati: BloccoIncollato[]): Slice {
       nodi.push(N['paragrafo'].create(null, inlineDaFrammenti(incollato.frammenti)));
     }
   }
-  return new Slice(Fragment.from(nodi), 1, 1);
+  return new Slice(Fragment.from(nodi), aperta ? 1 : 0, aperta ? 1 : 0);
 }
 
 // --- Stato ------------------------------------------------------------------

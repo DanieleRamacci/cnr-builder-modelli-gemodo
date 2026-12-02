@@ -24,6 +24,7 @@ from app.documentale.schemas import (
     FORMATO_DOCUMENTALE,
     BloccoDocumento,
     ModelloDocumentaleControllato,
+    blocchi_con_figli,
     frammenti_del_blocco,
     segnaposti_nei_frammenti,
 )
@@ -514,23 +515,27 @@ def _blocchi_per_sezione(
     """I blocchi di ogni sezione, in ordine, con `ordine` progressivo sull'intero documento."""
     risultato: list[list[BloccoDocumento]] = []
     progressivo = 0
-    for sezione in _sezioni_ordinate(versione, sezioni):
-        blocchi: list[BloccoDocumento] = []
-        for blocco in sorted(
-            (BloccoDocumento.model_validate(b) for b in sezione.contenuto or ()),
-            key=lambda b: b.ordine,
-        ):
-            # 016 FR-002: le etichette si leggono dal testo. Quelle che il
-            # blocco dichiara restano; quelle scritte ma non dichiarate (un
-            # client diverso dall'editor) si aggiungono, cosi' che validazione
-            # e generazione vedano cio' che il PDF stamperebbe.
-            dichiarati = list(blocco.placeholder_usati)
-            for nome in segnaposti_nei_frammenti(frammenti_del_blocco(blocco)):
-                if nome not in dichiarati:
-                    dichiarati.append(nome)
-            blocchi.append(blocco.model_copy(update={"ordine": progressivo, "placeholder_usati": dichiarati}))
+
+    def ordina(blocchi: Sequence[BloccoDocumento]) -> list[BloccoDocumento]:
+        nonlocal progressivo
+        ordinati: list[BloccoDocumento] = []
+        for blocco in sorted(blocchi, key=lambda b: b.ordine):
+            ordine = progressivo
             progressivo += 1
-        risultato.append(blocchi)
+            # Include anche i segnaposti scritti da client che non li dichiarano.
+            dichiarati = list(dict.fromkeys([
+                *blocco.placeholder_usati,
+                *segnaposti_nei_frammenti(frammenti_del_blocco(blocco)),
+            ]))
+            ordinati.append(blocco.model_copy(update={
+                "ordine": ordine,
+                "placeholder_usati": dichiarati,
+                "blocchi": ordina(blocco.blocchi) if blocco.blocchi is not None else None,
+            }))
+        return ordinati
+
+    for sezione in _sezioni_ordinate(versione, sezioni):
+        risultato.append(ordina([BloccoDocumento.model_validate(b) for b in sezione.contenuto or ()]))
     return risultato
 
 
@@ -557,7 +562,7 @@ def sezione_e_blocco(
     return {
         blocco.ordine: (sezione.codice, blocco.id)
         for sezione, blocchi in zip(ordinate, _blocchi_per_sezione(versione, sezioni), strict=True)
-        for blocco in blocchi
+        for blocco in blocchi_con_figli(blocchi)
     }
 
 
@@ -607,7 +612,7 @@ def composizione_documentale(
     """
     blocchi = [blocco for sezione in _blocchi_per_sezione(versione, sezioni) for blocco in sezione]
     placeholder: list[str] = []
-    for blocco in blocchi:
+    for blocco in blocchi_con_figli(blocchi):
         for nome in blocco.placeholder_usati:
             if nome not in placeholder:
                 placeholder.append(nome)

@@ -546,7 +546,7 @@ describe('2b ridotta: anteprima modello', () => {
     flushDerivationConfig(http);
     fixture.detectChanges();
     expect(root.querySelector('[data-readiness]')?.textContent).toContain(
-      'non ha una sezione bando figlio né una tabella con la riga ripetuta per "Tematiche"',
+      'non ha una sottosezione bando figlio né una tabella con la riga ripetuta per "Tematiche"',
     );
 
     TestBed.resetTestingModule();
@@ -582,7 +582,7 @@ describe('2b ridotta: anteprima modello', () => {
     expect(blocchi.some((b) => b?.includes('2 righe ripetute per "articolazioni"'))).toBe(true);
     expect(
       blocchi.some((b) =>
-        b?.includes('va nella sezione bando figlio o in una riga di tabella ripetuta'),
+        b?.includes('va nella sottosezione bando figlio o in una riga di tabella ripetuta'),
       ),
     ).toBe(true);
     verifica(http);
@@ -607,7 +607,7 @@ describe('2b ridotta: anteprima modello', () => {
     };
   }
 
-  it('accepts a repeated text section in place of the table and marks it in the outline', () => {
+  it('shows a legacy repeated section as an editable subsection', () => {
     const { fixture, http, root } = setup();
     http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
     flushSections(
@@ -624,15 +624,18 @@ describe('2b ridotta: anteprima modello', () => {
 
     expect(root.querySelectorAll('[data-readiness-block]').length).toBe(0);
     expect(root.querySelector('[data-sezione-ripetuta]')?.textContent).toContain(
-      'sezione bando figlio · si ripete per ogni sottobando',
+      'Contiene testo per ogni bando figlio',
     );
-    const menu = root.querySelector('[data-ripeti-sezione="s2"]') as HTMLSelectElement;
-    expect(menu.value).toBe('articolazioni');
-    expect(menu.closest('.section-editor')?.classList).toContain('ripetuta');
+    const figlio = root.querySelector(
+      '[data-section-text="s2"] [data-sottosezione="articolazioni"]',
+    )!;
+    expect(figlio.textContent).toContain('Si ripete per ogni bando figlio');
+    expect(figlio.textContent).toContain('{{articolazioni.descrizione}}');
+    expect(root.querySelector('[data-ripeti-sezione]')).toBeNull();
     verifica(http);
   });
 
-  it('017: genitore/figlio section types, a single child section and used placeholders', () => {
+  it('019: keeps the placeholder groups and shows used child labels in their context', () => {
     const { fixture, http, root } = setup();
     http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
     flushSections(
@@ -646,20 +649,6 @@ describe('2b ridotta: anteprima modello', () => {
     flushDerivationConfig(http);
     fixture.detectChanges();
 
-    // Il tipo di sezione, in evidenza e spiegato.
-    const genitore = root.querySelector('[data-ripeti-sezione="s1"]') as HTMLSelectElement;
-    const opzioni = Array.from(genitore.options).map((o) => [o.textContent?.trim(), o.disabled]);
-    expect(opzioni).toEqual([
-      ['Sezione bando genitore', false],
-      ['Sezione bando figlio — già: s2', true],
-    ]);
-    expect(root.querySelector('[data-tipo-sezione-nota="s2"]')?.textContent).toContain(
-      'Si ripete in automatico: nel documento esce una volta per ogni sottobando',
-    );
-    expect(root.querySelector('[data-tipo-sezione-nota="s1"]')?.textContent).toContain(
-      'Esce una volta, con i dati del bando genitore',
-    );
-
     // La colonna di destra separa genitore e figlio.
     expect(root.querySelector('[data-titolo-segnaposto]')?.textContent?.trim()).toBe(
       'Segnaposto bando genitore',
@@ -672,13 +661,18 @@ describe('2b ridotta: anteprima modello', () => {
     const usato = root.querySelector('[data-placeholder="articolazioni.descrizione"]')!;
     expect(usato.classList).toContain('usata');
     expect(usato.querySelector('[data-usata]')?.textContent?.trim()).toBe('✓ già usata 2 volte');
+    expect((usato as HTMLButtonElement).disabled).toBe(true);
+    cursoreDopo(fixture, 's2', 'Tematica');
     expect((usato as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (root.querySelector('[data-placeholder="titolo_it"]') as HTMLButtonElement).disabled,
+    ).toBe(true);
     const libero = root.querySelector('[data-placeholder="articolazioni.codice"]')!;
     expect(libero.classList).not.toContain('usata');
     verifica(http);
   });
 
-  it('017: the / menu separates the parent and child placeholders and marks the used ones', () => {
+  it('019: the / menu offers child labels inside the subsection and parent labels outside', () => {
     const { fixture, http, root } = setup();
     http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
     flushSections(
@@ -690,13 +684,13 @@ describe('2b ridotta: anteprima modello', () => {
     flushDerivationConfig(http);
     fixture.detectChanges();
 
-    cursoreInFondo(fixture, 's2');
+    cursoreDopo(fixture, 's2', 'Tematica {{articolazioni.descrizione}}');
     digita(fixture, 's2', ' /');
 
     const menu = root.querySelector('[data-slash-menu]')!;
     expect(
       Array.from(menu.querySelectorAll('[data-slash-gruppo]')).map((g) => g.textContent?.trim()),
-    ).toEqual(['Bando genitore', 'Bando figlio']);
+    ).toEqual(['Bando figlio']);
     const usata = menu.querySelector('[data-slash-item="articolazioni.descrizione"]')!;
     expect(usata.classList).toContain('usata');
     expect(usata.querySelector('[data-slash-usata]')?.textContent?.trim()).toBe('✓ già usata');
@@ -728,33 +722,31 @@ describe('2b ridotta: anteprima modello', () => {
     verifica(http);
   });
 
-  it('017: a second child section is blocked before saving', () => {
+  it('019: offers a subsection in each section for the same list', () => {
     const { fixture, http, root } = setup();
     http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
-    const base = conRipetuta([
-      tematica('Tematica {{articolazioni.descrizione}}', ['articolazioni.descrizione']),
-    ]);
-    flushSections(http, {
-      ...base,
-      sezioni: base.sezioni.map((sezione) => ({
-        ...sezione,
-        ripeti_per: 'articolazioni',
-        contenuto: [
-          tematica('Tematica {{articolazioni.descrizione}}', ['articolazioni.descrizione']),
-        ],
-      })),
-    } as unknown as typeof base);
+    flushSections(
+      http,
+      conRipetuta([
+        tematica('Tematica {{articolazioni.descrizione}}', ['articolazioni.descrizione']),
+      ]),
+    );
     flushDerivationConfig(http);
     fixture.detectChanges();
 
-    const blocchi = Array.from(root.querySelectorAll('[data-readiness-block]')).map(
-      (b) => b.textContent ?? '',
-    );
+    const aggiungi = root
+      .querySelector('[data-section-text="s1"]')
+      ?.closest('article')
+      ?.querySelector<HTMLButtonElement>('[data-aggiungi-sottosezione="articolazioni"]');
+    expect(aggiungi?.disabled).toBe(false);
+    aggiungi!.click();
+    digita(fixture, 's1', 'Requisito comune ai figli');
+    fixture.detectChanges();
+
+    expect(root.querySelectorAll('[data-sottosezione="articolazioni"]')).toHaveLength(2);
     expect(
-      blocchi.some((b) =>
-        b.includes('Sezione "s2": la sezione bando figlio è già "s1"; ne è ammessa una'),
-      ),
-    ).toBe(true);
+      Array.from(root.querySelectorAll('[data-readiness-block]')).map((b) => b.textContent?.trim()),
+    ).toEqual(['Ci sono modifiche non salvate: salva il documento prima di cambiare stato.']);
     verifica(http);
   });
 
@@ -783,7 +775,7 @@ describe('2b ridotta: anteprima modello', () => {
       fixture.detectChanges();
 
       expect(root.querySelector('[data-preview-note]')?.textContent).toContain(
-        'La sezione "s2" è del bando figlio: qui esce due volte, con i dati d\'esempio dei sottobandi (1) e (2)',
+        'La sottosezione in "s2" mostra due bandi figli d’esempio (1) e (2).',
       );
       verifica(http);
     } finally {
@@ -810,74 +802,150 @@ describe('2b ridotta: anteprima modello', () => {
     const blocchi = Array.from(root.querySelectorAll('[data-readiness-block]')).map(
       (b) => b.textContent ?? '',
     );
+    expect(blocchi.some((b) => b.includes(`{{titolo_it}} non è un'etichetta di "Tematiche"`))).toBe(
+      true,
+    );
     expect(
       blocchi.some((b) =>
         b.includes(
-          `{{titolo_it}} è del bando genitore; nella sezione bando figlio vanno solo i dati del sottobando: mettilo in una sezione bando genitore`,
-        ),
-      ),
-    ).toBe(true);
-    expect(
-      blocchi.some((b) =>
-        b.includes(
-          'riga 1: una riga ripetuta non sta nella sezione bando figlio, che si ripete già',
+          'riga 1: una riga ripetuta non sta nella sottosezione bando figlio, che si ripete già',
         ),
       ),
     ).toBe(true);
     // Il totale fisso della tabella usa {{numero_posti}}, del bando principale.
-    expect(blocchi.some((b) => b.includes(`{{numero_posti}} è del bando genitore`))).toBe(true);
+    expect(
+      blocchi.some((b) => b.includes(`{{numero_posti}} non è un'etichetta di "Tematiche"`)),
+    ).toBe(true);
     verifica(http);
   });
 
-  it('sends the chosen repetition of a section when saving', () => {
+  it('019: pastes, moves and saves a subsection between the common lists', () => {
     const { fixture, http, root } = setup();
     http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
     flushSections(
       http,
-      conRipetuta(
-        [
-          tematica('Posti {{articolazioni.campi.numero_posti}}', [
-            'articolazioni.campi.numero_posti',
-          ]),
-        ],
-        null,
-      ),
+      sezioniCon([
+        elenco('prima', ['Premessa comune']),
+        { ...elenco('dopo', ['Conclusione comune']), ordine: 1 },
+      ]) as typeof sezioniResponse,
     );
     flushDerivationConfig(http);
     fixture.detectChanges();
-    const bloccatoPrima = Array.from(root.querySelectorAll('[data-readiness-block]')).some((b) =>
-      b.textContent?.includes('va nella sezione bando figlio'),
-    );
-    expect(bloccatoPrima).toBe(true);
 
-    const menu = root.querySelector('[data-ripeti-sezione="s2"]') as HTMLSelectElement;
-    menu.value = 'articolazioni';
-    menu.dispatchEvent(new Event('change'));
+    cursoreDopo(fixture, 's1', 'Premessa comune');
+    root.querySelector<HTMLButtonElement>('[data-aggiungi-sottosezione]')!.click();
+    incollaIn(
+      vistaDi(fixture, 's1').dom as HTMLElement,
+      '',
+      'Dati della sede.\n\n1. Titolo di studio\na) Diploma\nb) Titolo equivalente\n2. Esperienza\n3. Disponibilità\n\nUlteriori condizioni.',
+    );
+    fixture.detectChanges();
+    expect(marcatori(root)).toEqual(['1.', '1.', 'a)', 'b)', '2.', '3.', '2.']);
+
+    root.querySelector<HTMLButtonElement>('[data-sottosezione-giu]')!.click();
+    fixture.detectChanges();
+    expect(marcatori(root)).toEqual(['1.', '2.', '1.', 'a)', 'b)', '2.', '3.']);
+    root.querySelector<HTMLButtonElement>('[data-sottosezione-su]')!.click();
     fixture.detectChanges();
 
-    // Resta solo l'invito a salvare: le regole dei sottobandi sono rispettate.
-    expect(
-      Array.from(root.querySelectorAll('[data-readiness-block]')).map((b) => b.textContent?.trim()),
-    ).toEqual(['Ci sono modifiche non salvate: salva il documento prima di cambiare stato.']);
+    cursoreDopo(fixture, 's1', 'Dati della sede.');
+    root.querySelector<HTMLButtonElement>('[data-placeholder="articolazioni.codice"]')!.click();
+    fixture.detectChanges();
     const richiesta = salva(root, http);
-    const inviate = (
-      richiesta.request.body as { sezioni: { codice: string; ripeti_per?: string }[] }
-    ).sezioni;
-    expect(inviate.map((s) => [s.codice, s.ripeti_per])).toEqual([
-      ['s1', undefined],
-      ['s2', 'articolazioni'],
-    ]);
-    richiesta.flush(
-      conRipetuta([
-        tematica('Posti {{articolazioni.campi.numero_posti}}', [
-          'articolazioni.campi.numero_posti',
-        ]),
-      ]),
-    );
+    expect(richiesta.request.body).toMatchObject({
+      sezioni: [
+        {
+          codice: 's1',
+          contenuto: [
+            { id: 'prima' },
+            {
+              tipo: 'SOTTOSEZIONE_RIPETUTA',
+              ripeti_per: 'articolazioni',
+              blocchi: [
+                {
+                  tipo: 'PARAGRAFO',
+                  frammenti: [{ testo: 'Dati della sede.{{articolazioni.codice}}' }],
+                },
+                {
+                  tipo: 'ELENCO',
+                  elementi: [
+                    { livello: 0, marcatore: 'NUMERICO' },
+                    { livello: 1, marcatore: 'ALFABETICO' },
+                    { livello: 1, marcatore: 'ALFABETICO' },
+                    { livello: 0, marcatore: 'NUMERICO' },
+                    { livello: 0, marcatore: 'NUMERICO' },
+                  ],
+                },
+                { tipo: 'PARAGRAFO', frammenti: [{ testo: 'Ulteriori condizioni.' }] },
+              ],
+            },
+            { id: 'dopo' },
+          ],
+        },
+      ],
+    });
+    richiesta.flush({ ...sezioniResponse, sezioni: richiesta.request.body.sezioni });
+    fixture.detectChanges();
+    expect(marcatori(root)).toEqual(['1.', '1.', 'a)', 'b)', '2.', '3.', '2.']);
     verifica(http);
   });
 
-  it('does not offer section repetition on a single model', () => {
+  it('019: pastes a complete list inside existing subsection text', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(http, conRipetuta([tematica('Testo prima. Testo dopo.', [])]));
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    cursoreDopo(fixture, 's2', 'Testo prima.');
+    incollaIn(
+      vistaDi(fixture, 's2').dom as HTMLElement,
+      '',
+      '1. Primo requisito\n2. Secondo requisito',
+    );
+    fixture.detectChanges();
+
+    expect(marcatori(root)).toEqual(['1.', '2.']);
+    expect(
+      Array.from(root.querySelectorAll('.sottosezione-testo > *')).map((n) =>
+        n.textContent?.trim(),
+      ),
+    ).toEqual(['Testo prima.', 'Primo requisito', 'Secondo requisito', 'Testo dopo.']);
+    verifica(http);
+  });
+
+  it('019: rejects pasting a repeated table into the subsection', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    const base = conRipetuta([tematica('Testo del figlio', [])]);
+    flushSections(http, {
+      ...base,
+      sezioni: [{ ...base.sezioni[0], contenuto: [tabella('t1', 1)] }, base.sezioni[1]],
+    } as typeof base);
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+
+    const sorgente = vistaDi(fixture, 's1');
+    const porzione = sorgente.state.doc.slice(0, sorgente.state.doc.content.size);
+    const { dom, text } = sorgente.serializeForClipboard(porzione);
+    cursoreDopo(fixture, 's2', 'Testo del figlio');
+    incollaIn(vistaDi(fixture, 's2').dom as HTMLElement, dom.innerHTML, text);
+    fixture.detectChanges();
+
+    expect(root.querySelector('[data-sottosezione] table')).toBeNull();
+    expect(root.querySelector('app-editor-sezione [role="alert"]')?.textContent).toContain(
+      'righe fisse',
+    );
+    root.querySelector<HTMLButtonElement>('[data-insert-block="TABELLA"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-sottosezione] table')).not.toBeNull();
+    expect(
+      root.querySelector<HTMLButtonElement>('[data-placeholder="articolazioni.codice"]')?.disabled,
+    ).toBe(true);
+    verifica(http);
+  });
+
+  it('does not offer a subsection in a single model', () => {
     const { fixture, http, root } = setup();
     http.expectOne('/api/v1/builder/modelli/model').flush(dettaglio);
     flushSections(http);

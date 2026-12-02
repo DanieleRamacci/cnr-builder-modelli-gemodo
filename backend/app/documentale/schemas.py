@@ -50,6 +50,7 @@ class TipoBloccoDocumento(str, Enum):
     FOOTER = "FOOTER"
     INTERRUZIONE_PAGINA = "INTERRUZIONE_PAGINA"
     ELENCO = "ELENCO"
+    SOTTOSEZIONE_RIPETUTA = "SOTTOSEZIONE_RIPETUTA"
 
 
 class PosizionamentoBlocco(str, Enum):
@@ -188,6 +189,8 @@ class BloccoDocumento(DocumentaleBaseModel):
     # i blocchi salvati prima della 014 restano identici a quelli riletti, e
     # lo storico non vede sezioni "cambiate" che nessuno ha toccato.
     righe: list[RigaTabella] = Field(default_factory=list, exclude_if=lambda righe: not righe)
+    ripeti_per: str | None = Field(default=None, min_length=1, max_length=128, exclude_if=lambda campo: campo is None)
+    blocchi: list[BloccoDocumento] | None = Field(default=None, exclude_if=lambda blocchi: blocchi is None)
 
 
 class TipoAsset(str, Enum):
@@ -307,6 +310,20 @@ def frammenti_del_blocco(blocco: BloccoDocumento) -> list[FrammentoTesto]:
         *(frammento for voce in blocco.elementi for frammento in voce.frammenti),
         *(frammento for riga in blocco.righe for cella in riga.celle for frammento in cella.frammenti),
     ]
+
+
+def blocco_con_contenuto(blocco: BloccoDocumento) -> bool:
+    """Un blocco che rende qualcosa, anche se non contiene un segnaposto."""
+    return bool(
+        any(frammento.testo.strip() for frammento in frammenti_del_blocco(blocco))
+        or blocco.colonne
+        or blocco.asset_ref
+    )
+
+
+def blocchi_con_figli(blocchi: list[BloccoDocumento]) -> list[BloccoDocumento]:
+    """I blocchi e il loro eventuale contenuto, nell'ordine del documento."""
+    return [figlio for blocco in blocchi for figlio in [blocco, *(blocco.blocchi or [])]]
 
 
 def segnaposti_nei_frammenti(frammenti: list[FrammentoTesto]) -> list[str]:

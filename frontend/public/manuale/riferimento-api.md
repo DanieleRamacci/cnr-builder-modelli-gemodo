@@ -16,7 +16,7 @@ documentazione. Base di tutte le rotte: `/api/v1`.
 | `generazione-documenti` | Generazione del PDF e sue risposte | [apri](/docs/generazione-documenti) | [apri](/redoc/generazione-documenti) | [scarica](/openapi/generazione-documenti.yaml) |
 | `storage-documenti` | Lettura del registro di una generazione per riferimento | [apri](/docs/storage-documenti) | [apri](/redoc/storage-documenti) | [scarica](/openapi/storage-documenti.yaml) |
 | `geban-discovery-endpoint` | Il discovery che **il sistema esterno** deve esporre (non è una rotta GEMODO) | [apri](/docs/geban-discovery-endpoint) | [apri](/redoc/geban-discovery-endpoint) | [scarica](/openapi/geban-discovery-endpoint.yaml) |
-| `builder-modelli` | Builder: contesti, modelli, versioni, anteprima, cornice, profilo | [apri](/docs/builder-modelli) | [apri](/redoc/builder-modelli) | [scarica](/openapi/builder-modelli.yaml) |
+| `builder-modelli` | Builder: contesti, modelli, versioni, sezioni, anteprima, cornice, profilo | [apri](/docs/builder-modelli) | [apri](/redoc/builder-modelli) | [scarica](/openapi/builder-modelli.yaml) |
 | `builder-discovery` | Struttura disponibile e creazione di modelli e versioni dal discovery | [apri](/docs/builder-discovery) | [apri](/redoc/builder-discovery) | [scarica](/openapi/builder-discovery.yaml) |
 | `integrazioni` | Amministrazione delle integrazioni, accessi, verifica, policy | [apri](/docs/integrazioni) | [apri](/redoc/integrazioni) | [scarica](/openapi/integrazioni.yaml) |
 | `configurazione-cataloghi` | Definizione della struttura attesa e generazione del contratto da consegnare | [apri](/docs/configurazione-cataloghi) | [apri](/redoc/configurazione-cataloghi) | [scarica](/openapi/configurazione-cataloghi.yaml) |
@@ -87,8 +87,8 @@ Guida d'uso: [Integrare un sistema esterno](integrazione-sistema-esterno.md).
 | Metodo | Rotta | Permesso | Contratto |
 |---|---|---|---|
 | POST | `/api/v1/builder/modelli/{modelloId}/versioni` | Gestore | `builder-discovery`, `builder-modelli` |
-| GET | `/api/v1/builder/modelli/{modelloId}/versioni/{versioneId}/sezioni` | Gestore | **nessuno** |
-| PUT | `/api/v1/builder/modelli/{modelloId}/versioni/{versioneId}/sezioni` | Gestore | **nessuno** |
+| GET | `/api/v1/builder/modelli/{modelloId}/versioni/{versioneId}/sezioni` | Gestore | `builder-modelli` |
+| PUT | `/api/v1/builder/modelli/{modelloId}/versioni/{versioneId}/sezioni` | Gestore | `builder-modelli` |
 | POST | `/api/v1/builder/modelli/{modelloId}/versioni/{versioneId}/anteprima` | Gestore | `builder-modelli` |
 | POST | `/api/v1/builder/modelli/{modelloId}/versioni/{versioneId}/impaginazione` | Gestore | `builder-modelli` |
 | POST | `/api/v1/builder/modelli/{modelloId}/versioni/{versioneId}/invia-revisione` | Gestore | `builder-modelli` |
@@ -232,9 +232,6 @@ Il catalogo storico, con i codici ritirati, è in `infra/openapi/errors.md`.
   concede solo `DOCUMENTI_GENERATORE` può validare e generare ma non cercare nel
   catalogo. Il profilo GEBAN concede entrambi, quindi oggi non ha effetti.
 
-- Le rotte delle **sezioni** (`GET`/`PUT …/versioni/{versioneId}/sezioni`)
-  non hanno un contratto OpenAPI: il formato è descritto solo in
-  [Formato documentale](formato-documentale.md).
 - Il contratto `configurazione-cataloghi` dichiara ancora
   `POST …/tipi-documento/{codice}/endpoint-integrazione` e `…/verifica`, che il
   backend non espone più: registrazione e verifica passano dalle rotte

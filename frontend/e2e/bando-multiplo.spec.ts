@@ -103,7 +103,7 @@ test('il gestore crea un bando multiplo, lo impagina in tabella e GEBAN genera u
   await editor.click();
   await editor.pressSequentially('I posti sono cosi ripartiti:');
   await expect(page.locator('[data-readiness]')).toContainText(
-    'non ha una sezione bando figlio né una tabella con la riga ripetuta',
+    'non ha una sottosezione bando figlio né una tabella con la riga ripetuta',
   );
   // 017: la colonna di destra separa genitore e figlio.
   await expect(page.locator('[data-titolo-segnaposto]')).toHaveText('Segnaposto bando genitore');

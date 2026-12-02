@@ -6,6 +6,7 @@ export type VoceSegnaposto = {
   tipo: string;
   /** Nel bando multiplo: "Bando genitore" o "Bando figlio" (017 FR-004). */
   gruppo?: string;
+  campoRipetibile?: string;
   /** Quante volte compare gia' nel documento (017 FR-006). */
   usata?: number;
 };

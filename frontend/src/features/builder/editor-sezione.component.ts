@@ -12,6 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import type { Slice } from 'prosemirror-model';
 import { ReplaceStep } from 'prosemirror-transform';
 import { TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
@@ -28,6 +29,8 @@ import {
   porzioneDaIncollare,
   selezioneSicura,
   statoSelezione,
+  sottosezioneAlCursore,
+  posizioneInTabella,
   type BloccoDocumento,
   type StatoSelezione,
 } from './documento-editor';
@@ -89,6 +92,9 @@ const COMANDO = 'gemodo-comando';
   },
   template: `
     <div #area></div>
+    @if (erroreRipetizione()) {
+      <p class="text-danger small" role="alert">{{ erroreRipetizione() }}</p>
+    }
     @if (menuSlash(); as menu) {
       <app-menu-segnaposto
         [voci]="vociSlash()"
@@ -127,6 +133,8 @@ export class EditorSezioneComponent implements AfterViewInit {
   private slashDa: number | null = null;
   /** Lo spazio fra due fogli, nel testo dove il PDF va a pagina nuova (T083). */
   private salti = DecorationSet.empty;
+  private readonly ripetizioneAttiva = signal<string | null>(null);
+  protected readonly erroreRipetizione = signal<string | null>(null);
 
   /**
    * Il menu dei segnaposto aperto da `/` (012 T064): dove sta la `/`, cosa e'
@@ -141,16 +149,11 @@ export class EditorSezioneComponent implements AfterViewInit {
   } | null>(null);
   protected readonly vociSlash = computed<VoceSegnaposto[]>(() => {
     const filtro = this.menuSlash()?.filtro.toLocaleLowerCase() ?? '';
-    // Otto per gruppo: nel bando multiplo i campi del genitore non devono
-    // nascondere quelli del figlio (017 FR-004).
-    const perGruppo = new Map<string, number>();
+    const contesto = this.ripetizioneAttiva();
     return this.campi()
+      .filter((campo) => (campo.campoRipetibile ?? null) === contesto)
       .filter((campo) => `${campo.codice} ${campo.etichetta}`.toLocaleLowerCase().includes(filtro))
-      .filter((campo) => {
-        const quanti = perGruppo.get(campo.gruppo ?? '') ?? 0;
-        perGruppo.set(campo.gruppo ?? '', quanti + 1);
-        return quanti < 8;
-      });
+      .slice(0, 8);
   });
 
   constructor() {
@@ -193,17 +196,22 @@ export class EditorSezioneComponent implements AfterViewInit {
       dispatchTransaction: (tr) => this.applica(tr),
       decorations: () => this.salti,
       handleTextInput: (vista, da, _a, testo) => {
-        this.slashDa = testo === '/' && apreComando(vista.state, da) ? da : null;
+        this.slashDa =
+          testo === '/' &&
+          !intestazioneNellaSottosezione(vista.state) &&
+          apreComando(vista.state, da)
+            ? da
+            : null;
         return false;
       },
       handleKeyDown: (_vista, evento) => this.tastoMenuSlash(evento),
-      handlePaste: (vista, evento) => this.incolla(vista, evento),
-      handleDrop: (vista, evento) => this.rilascia(vista, evento),
+      handlePaste: (vista, evento, porzione) => this.incolla(vista, evento, porzione),
+      handleDrop: (vista, evento, porzione) => this.rilascia(vista, evento, porzione),
       handleDOMEvents: {
         focus: () => {
           this.toccato = true;
           this.attivato.emit();
-          this.selezione.emit(statoSelezione(this.vista!.state));
+          this.notificaSelezione(this.vista!.state);
           return false;
         },
         blur: (_vista, evento) => {
@@ -230,15 +238,23 @@ export class EditorSezioneComponent implements AfterViewInit {
     if (!vista) return;
     this.salti = DecorationSet.empty;
     vista.setProps({});
-    const figli = Array.from(vista.dom.children);
+    const blocchi = new Map<string, { pos: number; elemento: HTMLElement }[]>();
+    vista.state.doc.descendants((nodo, pos) => {
+      if (nodo.type.name === 'sottosezione') return true;
+      const elemento = vista.nodeDOM(pos);
+      const id = elemento instanceof HTMLElement ? elemento.getAttribute('data-block-id') : null;
+      if (id && elemento instanceof HTMLElement) {
+        const candidati = blocchi.get(id) ?? [];
+        candidati.push({ pos, elemento });
+        blocchi.set(id, candidati);
+      }
+      return false;
+    });
     const salti: Decoration[] = [];
     for (const inizio of inizi) {
-      const candidati = figli.filter(
-        (figlio) => figlio.getAttribute('data-block-id') === inizio.blocco,
-      );
-      const elemento = candidati[inizio.voce ?? 0];
-      if (!(elemento instanceof HTMLElement)) continue;
-      const dove = this.posizioneSalto(vista, figli.indexOf(elemento), elemento, inizio.riga);
+      const trovato = blocchi.get(inizio.blocco ?? '')?.[inizio.voce ?? 0];
+      if (!trovato) continue;
+      const dove = this.posizioneSalto(vista, trovato.pos, trovato.elemento, inizio.riga);
       if (!dove) continue;
       salti.push(
         Decoration.widget(dove.pos, () => spazioFraFogli(inizio, dove.inRiga), {
@@ -260,15 +276,13 @@ export class EditorSezioneComponent implements AfterViewInit {
    */
   private posizioneSalto(
     vista: EditorView,
-    indice: number,
+    inizioNodo: number,
     elemento: HTMLElement,
     riga: number,
   ): { pos: number; inRiga: boolean } | null {
     const { doc } = vista.state;
-    if (indice < 0 || indice >= doc.childCount) return null;
-    let inizioNodo = 0;
-    for (let i = 0; i < indice; i += 1) inizioNodo += doc.child(i).nodeSize;
-    const nodo = doc.child(indice);
+    const nodo = doc.nodeAt(inizioNodo);
+    if (!nodo) return null;
     if (!nodo.isTextblock) return { pos: inizioNodo + nodo.nodeSize, inRiga: false };
     if (riga === 0) return { pos: inizioNodo, inRiga: false };
     const box = elemento.getBoundingClientRect();
@@ -327,9 +341,27 @@ export class EditorSezioneComponent implements AfterViewInit {
    * Un testo (un segnaposto dal pannello) al cursore, o in fondo se nella
    * sezione non si e' ancora scritto.
    */
-  inserisciTesto(testo: string): void {
+  inserisciSegnaposto(codice: string): void {
     if (!this.toccato) this.scriviInFondo();
-    this.esegui(comandoTesto(testo));
+    if (
+      this.vista &&
+      !intestazioneNellaSottosezione(this.vista.state) &&
+      this.campoNelContesto(codice, this.ripetizioneAttiva())
+    ) {
+      this.esegui(comandoTesto(`{{${codice}}}`));
+    }
+  }
+
+  private campoNelContesto(codice: string, campoRipetibile: string | null): boolean {
+    return this.campi().some(
+      (voce) => voce.codice === codice && (voce.campoRipetibile ?? null) === campoRipetibile,
+    );
+  }
+
+  private notificaSelezione(stato: EditorState): void {
+    const selezione = statoSelezione(stato);
+    this.ripetizioneAttiva.set(selezione.sottosezione ?? selezione.tabella?.ripetiPer ?? null);
+    this.selezione.emit(selezione);
   }
 
   /** Riporta l'editor ai blocchi dati, se sono diversi da quelli che ha. */
@@ -352,12 +384,12 @@ export class EditorSezioneComponent implements AfterViewInit {
     // Lo spazio fra i fogli segue il testo finche' non arriva la misura nuova.
     for (const fatta of transactions) this.salti = this.salti.map(fatta.mapping, fatta.doc);
     vista.updateState(dopo);
+    this.notificaSelezione(dopo);
     if (this.slashDa !== null && dopo.doc.textBetween(this.slashDa, this.slashDa + 1) === '/') {
       this.apriMenuSlash(this.slashDa);
     }
     this.slashDa = null;
     this.seguiMenuSlash(dopo);
-    this.selezione.emit(statoSelezione(dopo));
     if (dopo.doc.eq(prima.doc) || tr.getMeta(SINCRONIZZAZIONE)) {
       // Una sincronizzazione puo' aver dato id nuovi a blocchi duplicati:
       // l'impronta segue cio' che l'editor contiene davvero.
@@ -366,6 +398,7 @@ export class EditorSezioneComponent implements AfterViewInit {
       }
       return;
     }
+    this.erroreRipetizione.set(null);
     const blocchi = blocchiDaDocumento(dopo.doc, this.codice());
     this.improntaCorrente = impronta(blocchi);
     this.modificato.emit({
@@ -414,7 +447,7 @@ export class EditorSezioneComponent implements AfterViewInit {
   protected inserisciDaSlash(codice: string): void {
     const menu = this.menuSlash();
     this.chiudiMenuSlash();
-    if (!menu) return;
+    if (!menu || !this.campoNelContesto(codice, this.ripetizioneAttiva())) return;
     this.esegui(comandoTesto(`{{${codice}}}`, menu.inizio, menu.inizio + 1 + menu.filtro.length));
   }
 
@@ -470,34 +503,80 @@ export class EditorSezioneComponent implements AfterViewInit {
    * copia da questo stesso editor, invece, ProseMirror lo riconosce e lo
    * rimette con la sua struttura.
    */
-  private incolla(vista: EditorView, evento: ClipboardEvent): boolean {
+  private incolla(vista: EditorView, evento: ClipboardEvent, porzione: Slice): boolean {
     const appunti = evento.clipboardData;
     if (!appunti) return false;
     const html = appunti.getData('text/html');
-    if (html.includes('data-pm-slice')) return false;
+    if (html.includes('data-pm-slice')) {
+      return this.bloccaRipetizioneAnnidata(vista, porzione, vista.state.selection.from);
+    }
     const incollati = convertiAppunti(html, appunti.getData('text/plain'));
     if (incollati.length) {
-      vista.dispatch(
-        vista.state.tr
-          .replaceSelection(porzioneDaIncollare(incollati))
-          .setMeta('uiEvent', 'paste')
-          .scrollIntoView(),
-      );
+      const { selection, tr } = vista.state;
+      const { $from } = selection;
+      const nellaSottosezione =
+        !!sottosezioneAlCursore(vista.state) && !posizioneInTabella(vista.state);
+      if (
+        nellaSottosezione &&
+        selection.empty &&
+        $from.parent.type.name === 'paragrafo' &&
+        !$from.parent.content.size
+      ) {
+        const inizio = $from.before();
+        const porzione = porzioneDaIncollare(incollati, false);
+        tr.replaceWith(inizio, $from.after(), porzione.content);
+        tr.setSelection(TextSelection.near(tr.doc.resolve(inizio + porzione.size), -1));
+      } else {
+        // Per un estratto strutturato, conserva anche la prima e l'ultima voce.
+        // Una porzione aperta le salderebbe al capoverso in cui si incolla.
+        const blocchiInteri =
+          nellaSottosezione && (incollati.length > 1 || incollati[0].tipo === 'ELENCO');
+        tr.replaceSelection(porzioneDaIncollare(incollati, !blocchiInteri));
+      }
+      vista.dispatch(tr.setMeta('uiEvent', 'paste').scrollIntoView());
     }
     return true;
   }
 
   /** Un segnaposto trascinato dal pannello cade dove lo si lascia. */
-  private rilascia(vista: EditorView, evento: DragEvent): boolean {
+  private rilascia(vista: EditorView, evento: DragEvent, porzione: Slice): boolean {
     const codice = evento.dataTransfer?.getData('application/x-gemodo-placeholder');
-    if (!codice) return false;
     const punto = vista.posAtCoords({ left: evento.clientX, top: evento.clientY });
     const pos = punto?.pos ?? vista.state.selection.from;
+    if (!codice) return this.bloccaRipetizioneAnnidata(vista, porzione, pos);
     evento.preventDefault();
     vista.dispatch(vista.state.tr.setSelection(TextSelection.near(vista.state.doc.resolve(pos))));
-    this.esegui(comandoTesto(`{{${codice}}}`));
+    const contesto =
+      sottosezioneAlCursore(vista.state) ?? posizioneInTabella(vista.state)?.ripetiPer ?? null;
+    if (!intestazioneNellaSottosezione(vista.state) && this.campoNelContesto(codice, contesto)) {
+      this.esegui(comandoTesto(`{{${codice}}}`));
+    }
     return true;
   }
+
+  private bloccaRipetizioneAnnidata(vista: EditorView, porzione: Slice, pos: number): boolean {
+    if (!sottosezioneAlCursore(vista.state, pos)) return false;
+    let ripetuta = false;
+    porzione.content.descendants((nodo) => {
+      if (
+        nodo.type.name === 'sottosezione' ||
+        (nodo.type.name === 'riga' && nodo.attrs['ripeti_per'])
+      ) {
+        ripetuta = true;
+      }
+      return !ripetuta;
+    });
+    if (ripetuta) {
+      this.erroreRipetizione.set(
+        'All’interno della sottosezione puoi inserire tabelle con righe fisse.',
+      );
+    }
+    return ripetuta;
+  }
+}
+
+function intestazioneNellaSottosezione(stato: EditorState): boolean {
+  return !!sottosezioneAlCursore(stato) && !!posizioneInTabella(stato)?.intestazione;
 }
 
 /** La sezione ha solo una riga vuota: si mostra l'invito a scrivere. */

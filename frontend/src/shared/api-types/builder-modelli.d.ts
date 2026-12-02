@@ -358,6 +358,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modelli/{modelloId}/versioni/{versioneId}/sezioni": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modelloId: components["parameters"]["ModelloId"];
+                versioneId: components["parameters"]["VersioneId"];
+            };
+            cookie?: never;
+        };
+        /** Legge le sezioni della versione e il documento composto */
+        get: operations["listSezioniModello"];
+        /**
+         * Sostituisce le sezioni di una versione in bozza
+         * @description Riceve l'intero documento in ordine di sezione e blocco. Nei modelli multipli, SOTTOSEZIONE_RIPETUTA inserisce nel punto scelto una copia dei suoi blocchi per ciascun figlio della lista indicata in ripeti_per.
+         */
+        put: operations["replaceSezioniModello"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modelli/{modelloId}/versioni/{versioneId}/anteprima": {
         parameters: {
             query?: never;
@@ -372,7 +396,7 @@ export interface paths {
         put?: never;
         /**
          * Anteprima PDF di una versione in BOZZA (012 US4)
-         * @description Compone le sezioni con lo stesso renderer della generazione ufficiale (012 FR-008), sostituendo ogni segnaposto con un valore fac-simile nella forma «etichetta del campo», o con il valore passato in `valori`. Il PDF porta la marcatura di test e una marcatura di anteprima. **Non e' una generazione** (012 FR-010): non registra alcun documento, non consuma l'idempotenza e non richiede DOCUMENTI_GENERATORE. Chi e' gestore di un altro contesto riceve 404, non 403: non si rivela l'esistenza di cio' che non puo' vedere.
+         * @description Compone le sezioni con lo stesso renderer della generazione ufficiale (012 FR-008), sostituendo ogni segnaposto con un valore fac-simile nella forma «etichetta del campo», o con il valore passato in `valori`. Il PDF porta la marcatura di test e una marcatura di anteprima. Le sottosezioni ripetute mostrano due bandi figli di esempio (spec 019). **Non e' una generazione** (012 FR-010): non registra alcun documento, non consuma l'idempotenza e non richiede DOCUMENTI_GENERATORE. Chi e' gestore di un altro contesto riceve 404, non 403: non si rivela l'esistenza di cio' che non puo' vedere.
          */
         post: operations["anteprimaVersioneModello"];
         delete?: never;
@@ -395,7 +419,7 @@ export interface paths {
         put?: never;
         /**
          * Dove comincia ogni pagina dell'anteprima della bozza (012 T080, T081)
-         * @description La misura dell'anteprima: il renderer compone la bozza come per `anteprima` e annota, mentre scrive, il blocco e la riga in cui comincia ogni pagina dopo la prima. L'editor la usa per disegnare dove finisce un foglio. Con le sezioni nel corpo misura il testo che l'editor ha sullo schermo e non ha ancora salvato, **senza scriverlo**; senza corpo, quello salvato. Stesse regole e stesse autorizzazioni dell'anteprima; nessun PDF viene restituito ne' registrato.
+         * @description La misura dell'anteprima: il renderer compone la bozza come per `anteprima` e annota, mentre scrive, il blocco e la riga in cui comincia ogni pagina dopo la prima. L'editor la usa per disegnare dove finisce un foglio. Con le sezioni nel corpo misura il testo che l'editor ha sullo schermo e non ha ancora salvato, **senza scriverlo**; senza corpo, quello salvato. Stesse regole e stesse autorizzazioni dell'anteprima; nessun PDF viene restituito ne' registrato. Le sottosezioni ripetute sono misurate con una copia, come nell'editor.
          */
         post: operations["impaginazioneVersioneModello"];
         delete?: never;
@@ -741,6 +765,80 @@ export interface components {
             /** Format: date-time */
             pubblicato_at: string | null;
         };
+        SezioniResponse: {
+            /** Format: uuid */
+            modello_versione_id: string;
+            stato_versione: string;
+            /** @description Vero solo in BOZZA. Il builder non deve dedurre da se' se il form e' scrivibile: la regola vive nel backend e questa ne e' la proiezione. */
+            modificabile: boolean;
+            sezioni: components["schemas"]["SezioneModello"][];
+            /** @description Le sezioni concatenate in un unico ModelloDocumentaleControllato, con i blocchi rinumerati progressivamente e i placeholder in unione. */
+            documento: components["schemas"]["DocumentoComposto"];
+        };
+        SostituisciSezioniRequest: {
+            sezioni: components["schemas"]["SezioneModello"][];
+        };
+        SezioneModello: {
+            /** @description Univoco nella versione. */
+            codice: string;
+            ordine: number;
+            /** @description Ripetizione dell’intera sezione nel formato precedente. Per le nuove bozze usare il blocco SOTTOSEZIONE_RIPETUTA. */
+            ripeti_per?: string | null;
+            /** @description Lista di BloccoDocumento (`app/documentale/schemas.py`), serializzata cosi' com'e' nella colonna JSONB. Un tipo o un posizionamento fuori dagli enum ammessi e' rifiutato con 400: il documento e' una struttura controllata, non contenuto arbitrario. */
+            contenuto: components["schemas"]["BloccoDocumento"][];
+        };
+        BloccoDocumento: {
+            id: string;
+            /** @enum {string} */
+            tipo: "INTESTAZIONE" | "LOGO" | "TITOLO" | "PARAGRAFO" | "TABELLA" | "COLONNE" | "FIRMA" | "FOOTER" | "INTERRUZIONE_PAGINA" | "ELENCO" | "SOTTOSEZIONE_RIPETUTA";
+            frammenti?: components["schemas"]["FrammentoTesto"][];
+            /** @enum {string|null} */
+            allineamento?: "SINISTRA" | "CENTRO" | "DESTRA" | "GIUSTIFICATO" | null;
+            elementi?: components["schemas"]["ElementoElenco"][];
+            /** @enum {string} */
+            posizionamento: "TOP" | "BODY" | "BOTTOM_LEFT" | "BOTTOM_RIGHT" | "BOTTOM_CENTER" | "INLINE" | "COLUMN_LEFT" | "COLUMN_RIGHT";
+            /** @default 0 */
+            ordine: number;
+            stile?: string | null;
+            placeholder_usati?: string[];
+            regole_layout?: {
+                [key: string]: string;
+            };
+            asset_ref?: string | null;
+            colonne?: string[];
+            righe?: components["schemas"]["RigaTabella"][];
+            /** @description Obbligatorio per SOTTOSEZIONE_RIPETUTA. Identifica una lista dei bandi figli dichiarata nel modello multiplo. */
+            ripeti_per?: string;
+            /** @description Obbligatorio per SOTTOSEZIONE_RIPETUTA. I blocchi sono resi nel loro ordine per ogni figlio. Al massimo una sottosezione per sezione. La sottosezione non può contenere altre sottosezioni o righe ripetute. La lista può essere vuota in bozza. */
+            blocchi?: components["schemas"]["BloccoDocumento"][];
+        };
+        ElementoElenco: {
+            /**
+             * @default 0
+             * @enum {integer}
+             */
+            livello: 0 | 1;
+            /**
+             * @default NUMERICO
+             * @enum {string}
+             */
+            marcatore: "NUMERICO" | "ALFABETICO" | "PUNTATO";
+            frammenti?: components["schemas"]["FrammentoTesto"][];
+        };
+        RigaTabella: {
+            ripeti_per?: string | null;
+            celle?: {
+                frammenti?: components["schemas"]["FrammentoTesto"][];
+            }[];
+        };
+        DocumentoComposto: {
+            id: string;
+            modello_versione_id: string;
+            /** @enum {string} */
+            formato: "GEMODO_DOCUMENT_V1";
+            blocchi: components["schemas"]["BloccoDocumento"][];
+            placeholder_usati: string[];
+        };
         FrammentoTesto: {
             testo: string;
             /** @default false */
@@ -929,33 +1027,6 @@ export interface components {
             validita: string;
             /** @description Primo livello dell'albero di categorizzazione di questo tipo documento. */
             nodi: components["schemas"]["NodoCategorizzazione"][];
-        };
-        BloccoDocumento: {
-            id: string;
-            /** @enum {string} */
-            tipo: "INTESTAZIONE" | "LOGO" | "TITOLO" | "PARAGRAFO" | "TABELLA" | "COLONNE" | "FIRMA" | "FOOTER" | "INTERRUZIONE_PAGINA";
-            contenuto?: string | null;
-            /** @enum {string} */
-            posizionamento: "TOP" | "BODY" | "BOTTOM_LEFT" | "BOTTOM_RIGHT" | "BOTTOM_CENTER" | "INLINE" | "COLUMN_LEFT" | "COLUMN_RIGHT";
-            /** @default 0 */
-            ordine: number;
-            stile?: string | null;
-            placeholder_usati?: string[];
-            regole_layout?: {
-                [key: string]: string;
-            };
-            asset_ref?: string | null;
-            colonne?: string[];
-        };
-        SezioneModello: {
-            /** @description Univoco nella versione. */
-            codice: string;
-            ordine: number;
-            /** @description Lista di BloccoDocumento (`app/documentale/schemas.py`), serializzata cosi' com'e' nella colonna JSONB. Un tipo o un posizionamento fuori dagli enum ammessi e' rifiutato con 400: il documento e' una struttura controllata, non contenuto arbitrario. */
-            contenuto: components["schemas"]["BloccoDocumento"][];
-        };
-        SostituisciSezioniRequest: {
-            sezioni: components["schemas"]["SezioneModello"][];
         };
     };
     responses: {
@@ -1639,6 +1710,123 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listSezioniModello: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modelloId: components["parameters"]["ModelloId"];
+                versioneId: components["parameters"]["VersioneId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sezioni della versione */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SezioniResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    replaceSezioniModello: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modelloId: components["parameters"]["ModelloId"];
+                versioneId: components["parameters"]["VersioneId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "sezioni": [
+                 *         {
+                 *           "codice": "requisiti",
+                 *           "ordine": 0,
+                 *           "contenuto": [
+                 *             {
+                 *               "id": "introduzione",
+                 *               "tipo": "PARAGRAFO",
+                 *               "posizionamento": "BODY",
+                 *               "ordine": 0,
+                 *               "frammenti": [
+                 *                 {
+                 *                   "testo": "Requisiti comuni"
+                 *                 }
+                 *               ]
+                 *             },
+                 *             {
+                 *               "id": "sedi",
+                 *               "tipo": "SOTTOSEZIONE_RIPETUTA",
+                 *               "posizionamento": "BODY",
+                 *               "ordine": 1,
+                 *               "ripeti_per": "articolazioni",
+                 *               "blocchi": [
+                 *                 {
+                 *                   "id": "sede",
+                 *                   "tipo": "PARAGRAFO",
+                 *                   "posizionamento": "BODY",
+                 *                   "frammenti": [
+                 *                     {
+                 *                       "testo": "{{articolazioni.campi.sede_lavoro}}"
+                 *                     }
+                 *                   ]
+                 *                 }
+                 *               ]
+                 *             }
+                 *           ]
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["SostituisciSezioniRequest"];
+            };
+        };
+        responses: {
+            /** @description Sezioni sostituite */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SezioniResponse"];
+                };
+            };
+            /** @description Definizione delle sezioni o segnaposto non validi */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroreConViolazioni"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Struttura documentale non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroreConViolazioni"];
+                };
+            };
         };
     };
     anteprimaVersioneModello: {

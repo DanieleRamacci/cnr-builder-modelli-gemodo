@@ -17,6 +17,7 @@ document official.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -346,6 +347,7 @@ def _interlinea(dimensione: float) -> float:
 
 def marcatori_elenchi(
     blocchi: list[BloccoDocumento], *, inizi_sezione: frozenset[int] = frozenset(),
+    ambiti_elenco: Mapping[int, int] | None = None,
 ) -> dict[int, list[str]]:
     """Il marcatore di ogni voce, per `ordine` del blocco (012 FR-015, T029).
 
@@ -358,12 +360,17 @@ def marcatori_elenchi(
     il PDF scrive (FR-008).
     """
     marcatori: dict[int, list[str]] = {}
-    primo = secondo = 0
+    contatori: dict[int | None, tuple[int, int]] = {}
+    ambiti = ambiti_elenco or {}
     for blocco in sorted(blocchi, key=lambda b: b.ordine):
-        if blocco.ordine in inizi_sezione or blocco.tipo is TipoBloccoDocumento.TITOLO:
-            primo = secondo = 0
+        if blocco.ordine in inizi_sezione:
+            contatori.clear()
+        ambito = ambiti.get(blocco.ordine)
+        if blocco.tipo is TipoBloccoDocumento.TITOLO:
+            contatori.pop(ambito, None)
         if blocco.tipo is not TipoBloccoDocumento.ELENCO:
             continue
+        primo, secondo = contatori.get(ambito, (0, 0))
         voci: list[str] = []
         for elemento in blocco.elementi:
             # Un punto elenco non consuma numeri: un elenco numerato dopo uno
@@ -377,6 +384,7 @@ def marcatori_elenchi(
                 secondo += conta
                 voci.append(_formatta_marcatore(elemento, secondo))
         marcatori[blocco.ordine] = voci
+        contatori[ambito] = primo, secondo
     return marcatori
 
 
@@ -610,6 +618,7 @@ class DocumentoEspanso:
     blocchi: list[BloccoDocumento]
     inizi_sezione: frozenset[int]
     origine: dict[int, int]
+    ambiti_elenco: dict[int, int]
 
 
 def _blocco_di_elemento(blocco: BloccoDocumento, campo: str, elemento: object) -> BloccoDocumento:
@@ -656,24 +665,36 @@ def espandi_sezioni(
     blocchi: list[BloccoDocumento] = []
     inizi: set[int] = set()
     origine: dict[int, int] = {}
+    ambiti_elenco: dict[int, int] = {}
+
+    def elementi_di(campo: str) -> list[object]:
+        elementi = dati.get(campo)
+        return elementi[:copie_massime] if isinstance(elementi, list) else []
+
+    def aggiungi(blocco: BloccoDocumento, campo: str | None, elemento: object, ambito: int | None = None) -> None:
+        progressivo = len(blocchi)
+        origine[progressivo] = blocco.ordine
+        if ambito is not None:
+            ambiti_elenco[progressivo] = ambito
+        if campo is not None:
+            blocco = _blocco_di_elemento(blocco, campo, elemento)
+        blocchi.append(blocco.model_copy(update={"ordine": progressivo}))
+
     for _codice, campo, sezione in sezioni:
-        if campo is None:
-            copie: list[object] = [None]
-        else:
-            elementi = dati.get(campo)
-            copie = list(elementi) if isinstance(elementi, list) else []
-            if copie_massime is not None:
-                copie = copie[:copie_massime]
-        for elemento in copie:
-            for indice, blocco in enumerate(sezione):
-                progressivo = len(blocchi)
-                if indice == 0:
-                    inizi.add(progressivo)
-                origine[progressivo] = blocco.ordine
-                if campo is not None:
-                    blocco = _blocco_di_elemento(blocco, campo, elemento)
-                blocchi.append(blocco.model_copy(update={"ordine": progressivo}))
-    return DocumentoEspanso(blocchi=blocchi, inizi_sezione=frozenset(inizi), origine=origine)
+        for elemento in ([None] if campo is None else elementi_di(campo)):
+            inizio = len(blocchi)
+            for blocco in sezione:
+                if blocco.tipo is TipoBloccoDocumento.SOTTOSEZIONE_RIPETUTA:
+                    ripetibile = blocco.ripeti_per
+                    for figlio in elementi_di(ripetibile) if ripetibile else []:
+                        ambito = len(blocchi)
+                        for contenuto in blocco.blocchi or []:
+                            aggiungi(contenuto, ripetibile, figlio, ambito)
+                else:
+                    aggiungi(blocco, campo, elemento)
+            if len(blocchi) > inizio:
+                inizi.add(inizio)
+    return DocumentoEspanso(blocchi=blocchi, inizi_sezione=frozenset(inizi), origine=origine, ambiti_elenco=ambiti_elenco)
 
 
 def sostituisci_placeholder(
@@ -724,6 +745,7 @@ def render_documento(
     titolo: str,
     blocchi: list[BloccoDocumento],
     inizi_sezione: frozenset[int] = frozenset(),
+    ambiti_elenco: Mapping[int, int] | None = None,
     anteprima: bool = False,
     cornice: CornicePagina | None = None,
     logo: bytes | None = None,
@@ -746,7 +768,7 @@ def render_documento(
         pdf.inizi_pagina = inizi_pagina
     if anteprima:
         _marca_anteprima(pdf)
-    marcatori = marcatori_elenchi(blocchi, inizi_sezione=inizi_sezione)
+    marcatori = marcatori_elenchi(blocchi, inizi_sezione=inizi_sezione, ambiti_elenco=ambiti_elenco)
     for blocco in sorted(blocchi, key=lambda b: b.ordine):
         _rendi_blocco(pdf, blocco, marcatori.get(blocco.ordine))
     return bytes(pdf.output())

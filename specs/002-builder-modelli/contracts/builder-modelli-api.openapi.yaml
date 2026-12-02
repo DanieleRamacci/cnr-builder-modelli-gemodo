@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: GEMODO - Builder Modelli
-  version: 0.17.0
+  version: 0.18.0
   description: >
     Creazione e ciclo di vita di modello/versione (007 tasks.md T006). Sostituisce
     integralmente la 0.2.0: quella descriveva tipi documento/categorie come CRUD
@@ -529,6 +529,69 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /modelli/{modelloId}/versioni/{versioneId}/sezioni:
+    parameters:
+      - {$ref: '#/components/parameters/ModelloId'}
+      - {$ref: '#/components/parameters/VersioneId'}
+    get:
+      operationId: listSezioniModello
+      summary: Legge le sezioni della versione e il documento composto
+      x-required-role: GEMODO_MODELLI_GESTORE (nel contesto del tipo documento del modello)
+      responses:
+        '200':
+          description: Sezioni della versione
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SezioniResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: replaceSezioniModello
+      summary: Sostituisce le sezioni di una versione in bozza
+      description: >
+        Riceve l'intero documento in ordine di sezione e blocco. Nei modelli
+        multipli, SOTTOSEZIONE_RIPETUTA inserisce nel punto scelto una copia dei
+        suoi blocchi per ciascun figlio della lista indicata in ripeti_per.
+      x-required-role: GEMODO_MODELLI_GESTORE (nel contesto del tipo documento del modello)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SostituisciSezioniRequest'}
+            example:
+              sezioni:
+                - codice: requisiti
+                  ordine: 0
+                  contenuto:
+                    - {id: introduzione, tipo: PARAGRAFO, posizionamento: BODY, ordine: 0, frammenti: [{testo: Requisiti comuni}]}
+                    - id: sedi
+                      tipo: SOTTOSEZIONE_RIPETUTA
+                      posizionamento: BODY
+                      ordine: 1
+                      ripeti_per: articolazioni
+                      blocchi:
+                        - {id: sede, tipo: PARAGRAFO, posizionamento: BODY, frammenti: [{testo: '{{articolazioni.campi.sede_lavoro}}'}]}
+      responses:
+        '200':
+          description: Sezioni sostituite
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SezioniResponse'}
+        '400':
+          description: Definizione delle sezioni o segnaposto non validi
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErroreConViolazioni'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422':
+          description: Struttura documentale non valida
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErroreConViolazioni'}
   /modelli/{modelloId}/versioni/{versioneId}/anteprima:
     parameters:
       - {$ref: '#/components/parameters/ModelloId'}
@@ -541,6 +604,7 @@ paths:
         (012 FR-008), sostituendo ogni segnaposto con un valore fac-simile nella
         forma «etichetta del campo», o con il valore passato in `valori`. Il PDF
         porta la marcatura di test e una marcatura di anteprima.
+        Le sottosezioni ripetute mostrano due bandi figli di esempio (spec 019).
         **Non e' una generazione** (012 FR-010): non registra alcun documento,
         non consuma l'idempotenza e non richiede DOCUMENTI_GENERATORE. Chi e'
         gestore di un altro contesto riceve 404, non 403: non si rivela
@@ -599,12 +663,13 @@ paths:
         schermo e non ha ancora salvato, **senza scriverlo**; senza corpo, quello
         salvato. Stesse regole e stesse autorizzazioni dell'anteprima; nessun PDF
         viene restituito ne' registrato.
+        Le sottosezioni ripetute sono misurate con una copia, come nell'editor.
       x-required-role: GEMODO_MODELLI_GESTORE (nel contesto del tipo documento del modello)
       requestBody:
         required: false
         content:
           application/json:
-            schema: {$ref: '../../003-sezioni-placeholder-versionamento/contracts/sezioni-placeholder-api.openapi.yaml#/components/schemas/SostituisciSezioniRequest'}
+            schema: {$ref: '#/components/schemas/SostituisciSezioniRequest'}
       responses:
         '200':
           description: Le pagine dell'anteprima
@@ -1133,6 +1198,152 @@ components:
         numero_versione: {type: integer}
         stato: {type: string, enum: [BOZZA, IN_REVISIONE, APPROVATO, PUBBLICATO, ARCHIVIATO, SOSPESO]}
         pubblicato_at: {type: string, format: date-time, nullable: true}
+    SezioniResponse:
+      type: object
+      required: [modello_versione_id, stato_versione, modificabile, sezioni, documento]
+      properties:
+        modello_versione_id: {type: string, format: uuid}
+        stato_versione: {type: string}
+        modificabile:
+          type: boolean
+          description: >-
+            Vero solo in BOZZA. Il builder non deve dedurre da se' se il form
+            e' scrivibile: la regola vive nel backend e questa ne e' la
+            proiezione.
+        sezioni:
+          type: array
+          items:
+            $ref: "#/components/schemas/SezioneModello"
+        documento:
+          description: >-
+            Le sezioni concatenate in un unico ModelloDocumentaleControllato,
+            con i blocchi rinumerati progressivamente e i placeholder in unione.
+          allOf: [{$ref: '#/components/schemas/DocumentoComposto'}]
+    SostituisciSezioniRequest:
+      type: object
+      additionalProperties: false
+      required: [sezioni]
+      properties:
+        sezioni:
+          type: array
+          items:
+            $ref: "#/components/schemas/SezioneModello"
+    SezioneModello:
+      type: object
+      additionalProperties: false
+      required: [codice, ordine, contenuto]
+      properties:
+        codice:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Univoco nella versione.
+        ordine:
+          type: integer
+          minimum: 0
+        ripeti_per:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 128
+          description: Ripetizione dell’intera sezione nel formato precedente. Per le nuove bozze usare il blocco SOTTOSEZIONE_RIPETUTA.
+        contenuto:
+          type: array
+          description: >-
+            Lista di BloccoDocumento (`app/documentale/schemas.py`), serializzata
+            cosi' com'e' nella colonna JSONB. Un tipo o un posizionamento fuori
+            dagli enum ammessi e' rifiutato con 400: il documento e' una
+            struttura controllata, non contenuto arbitrario.
+          items:
+            $ref: "#/components/schemas/BloccoDocumento"
+    BloccoDocumento:
+      type: object
+      additionalProperties: false
+      required: [id, tipo, posizionamento]
+      properties:
+        id: {type: string}
+        tipo:
+          type: string
+          enum: [INTESTAZIONE, LOGO, TITOLO, PARAGRAFO, TABELLA, COLONNE, FIRMA, FOOTER, INTERRUZIONE_PAGINA, ELENCO, SOTTOSEZIONE_RIPETUTA]
+        frammenti:
+          type: array
+          items: {$ref: '#/components/schemas/FrammentoTesto'}
+        allineamento:
+          type: string
+          nullable: true
+          enum: [SINISTRA, CENTRO, DESTRA, GIUSTIFICATO, null]
+        elementi:
+          type: array
+          items: {$ref: '#/components/schemas/ElementoElenco'}
+        posizionamento:
+          type: string
+          enum: [TOP, BODY, BOTTOM_LEFT, BOTTOM_RIGHT, BOTTOM_CENTER, INLINE, COLUMN_LEFT, COLUMN_RIGHT]
+        ordine: {type: integer, default: 0}
+        stile: {type: string, nullable: true}
+        placeholder_usati:
+          type: array
+          items: {type: string}
+        regole_layout:
+          type: object
+          additionalProperties: {type: string}
+        asset_ref: {type: string, nullable: true}
+        colonne:
+          type: array
+          items: {type: string}
+        righe:
+          type: array
+          items: {$ref: '#/components/schemas/RigaTabella'}
+        ripeti_per:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: >-
+            Obbligatorio per SOTTOSEZIONE_RIPETUTA. Identifica una lista dei bandi
+            figli dichiarata nel modello multiplo.
+        blocchi:
+          type: array
+          description: >-
+            Obbligatorio per SOTTOSEZIONE_RIPETUTA. I blocchi sono resi nel loro
+            ordine per ogni figlio. Al massimo una sottosezione per sezione.
+            La sottosezione non può contenere altre sottosezioni o righe ripetute.
+            La lista può essere vuota in bozza.
+          items: {$ref: '#/components/schemas/BloccoDocumento'}
+    ElementoElenco:
+      type: object
+      additionalProperties: false
+      properties:
+        livello: {type: integer, enum: [0, 1], default: 0}
+        marcatore: {type: string, enum: [NUMERICO, ALFABETICO, PUNTATO], default: NUMERICO}
+        frammenti:
+          type: array
+          items: {$ref: '#/components/schemas/FrammentoTesto'}
+    RigaTabella:
+      type: object
+      additionalProperties: false
+      properties:
+        ripeti_per: {type: string, nullable: true}
+        celle:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              frammenti:
+                type: array
+                items: {$ref: '#/components/schemas/FrammentoTesto'}
+    DocumentoComposto:
+      type: object
+      required: [id, modello_versione_id, formato, blocchi, placeholder_usati]
+      properties:
+        id: {type: string}
+        modello_versione_id: {type: string}
+        formato: {type: string, enum: [GEMODO_DOCUMENT_V1]}
+        blocchi:
+          type: array
+          items: {$ref: '#/components/schemas/BloccoDocumento'}
+        placeholder_usati:
+          type: array
+          items: {type: string}
     FrammentoTesto:
       type: object
       additionalProperties: false

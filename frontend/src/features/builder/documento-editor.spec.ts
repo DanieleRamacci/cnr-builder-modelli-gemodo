@@ -265,6 +265,22 @@ describe('incolla (T075)', () => {
 });
 
 describe('unisci righe (riscontro del 2026-10-02)', () => {
+  it('rispetta il confine di una sottosezione in una selezione del testo comune', () => {
+    const iniziale = stato([
+      blocco('prima', [{ testo: 'testo prima' }]),
+      blocco('figli', [], {
+        ordine: 1,
+        tipo: 'SOTTOSEZIONE_RIPETUTA',
+        ripeti_per: 'articolazioni',
+        blocchi: [blocco('figlio', [{ testo: 'testo ripetuto' }])],
+      }),
+      blocco('dopo', [{ testo: 'testo dopo' }], { ordine: 2 }),
+    ]);
+    const selezione = seleziona(iniziale, 'testo prima', 'testo dopo');
+
+    expect(comandoUnisciRighe(selezione)).toBe(false);
+    expect(esegui(selezione, comandoUnisciRighe).doc).toEqual(iniziale.doc);
+  });
   // I visti come li aveva salvati il vecchio editor: una riga del PDF per capoverso.
   const RIGHE: BloccoDocumento[] = [
     'IL VICEPRESIDENTE',

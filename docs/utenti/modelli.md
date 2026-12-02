@@ -64,6 +64,21 @@ Il riquadro **Pronto per la pubblicazione** segnala cosa manca prima di poter
 pubblicare. Per esempio, un segnaposto che non corrisponde a un campo del
 modello.
 
+### Inserire il testo dei bandi figli
+
+1. In una sezione di un modello multiplo, posiziona il cursore nel punto in
+   cui vuoi aggiungere la parte ripetuta e usa **Aggiungi sottosezione bando
+   figlio**. Se il modello ha più liste, scegli il pulsante della lista da usare.
+2. Scrivi o incolla nella sottosezione. Da un PDF con testo selezionabile si
+   possono copiare insieme capoversi, elenchi numerici e sottovoci alfabetiche.
+   Nel testo della sottosezione, il menu `/` propone i segnaposto del figlio.
+3. Usa **Sposta sottosezione su** o **Sposta sottosezione giù** per cambiare
+   posizione tra i blocchi. **Aggiungi testo prima** e **Aggiungi testo dopo**
+   inseriscono capoversi comuni intorno alla parte ripetuta.
+4. Salva e apri l’anteprima. Vedrai due copie di esempio nel punto scelto.
+   Nel PDF generato, il contenuto comune compare una volta e la sottosezione
+   si ripete per ogni figlio, nell’ordine dei dati ricevuti.
+
 ## 5. Dalla bozza alla pubblicazione
 
 | Stato | Azione per avanzare |
