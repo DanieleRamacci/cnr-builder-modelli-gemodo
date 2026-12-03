@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-02
 
-**Status**: Implementata in locale, da collaudare
+**Status**: Implementata nel branch `test`, da collaudare
 
 **Input**: «Nell’aggiungere una sezione, dentro c’è un più per aggiungere una sottosezione figlio a quella sezione. Copio e incollo un paragrafo intero dal PDF o dal modello Word, che contiene una parte relativa ai sottobandi. A ridosso di quella parte la cancello e voglio aggiungere, in quel punto del testo, una sezione bando figlio dove vanno solo le etichette del sottobando.»
 
@@ -87,7 +87,7 @@ Come operatore, incollo un articolo intero, evidenzio la parte dei sottobandi e 
 - **FR-009**. Il clic su un’etichetta del pannello non deve andare perso mentre è in corso un salvataggio.
 - **FR-010**. Una sezione può contenere più sottosezioni, anche della stessa lista. Salvataggio, anteprima e PDF devono mantenerne l’ordine, ripetendo ciascuna nel suo punto con contatori propri.
 - **FR-011**. Nel testo comune il tasto destro deve offrire «Inserisci in sezione figlio» sul testo evidenziato e «Aggiungi sezione figlio vuota» altrove, nel punto del clic; anche da tastiera con il tasto menu.
-- **FR-006**. Per il resto, formato salvato, controlli del server e PDF devono restare quelli della 019.
+- **FR-006**. Salvo la cardinalità di FR-010, formato salvato, controlli del server e PDF devono restare quelli della 019.
 
 ## Success Criteria *(mandatory)*
 

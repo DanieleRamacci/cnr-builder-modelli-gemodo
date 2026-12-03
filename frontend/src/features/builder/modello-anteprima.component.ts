@@ -64,11 +64,14 @@ import {
   comandoTogliRiga,
   comandoStile,
   comandoUnisciRighe,
+  conIdNuovi,
+  nomeSezioneDaBlocchi,
   numeraElenchi,
   statoSelezione,
   type Allineamento,
   type AttributoEnfasi,
   type BloccoDocumento,
+  type PartiSezione,
   type StatoSelezione,
 } from './documento-editor';
 
@@ -619,6 +622,19 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
           </span>
         }
         @if (sezioni()?.modificabile) {
+          <!-- 021: l'anteprima anche nella barra che resta in alto, come il
+               salvataggio: la testata blu scorre via col documento. -->
+          <button
+            type="button"
+            class="anteprima-documento"
+            data-preview-open-barra
+            title="Il PDF della bozza, con valori fac-simile al posto dei segnaposto"
+            [disabled]="caricandoAnteprima()"
+            (mousedown)="$event.preventDefault()"
+            (click)="apriAnteprima(anteprimaPdf.elemento())"
+          >
+            Anteprima
+          </button>
           <!-- Nella barra che resta in alto: si salva da qualunque punto del
                documento, senza perdere il cursore. -->
           <button
@@ -640,8 +656,8 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
         }
         <span class="hint">{{
           multiplo()
-            ? '/ per un segnaposto, tasto destro per una sezione figlio'
-            : 'Scrivi / nel testo per inserire un segnaposto'
+            ? '/ per un segnaposto, tasto destro per nuova sezione o sezione figlio'
+            : '/ per un segnaposto, tasto destro per nuova sezione o elenco da 1'
         }}</span>
         @if (collegamento(); as stato) {
           <div class="link-bar" data-link-bar>
@@ -871,6 +887,7 @@ const AZIONI_VERSIONE: Record<string, AzioneVersione> = {
                         (uscito)="autosalva($event)"
                         (selezione)="sezioneAttiva() === sezione.codice && statoEditor.set($event)"
                         (cronologia)="$event === 'annulla' ? annulla() : ripeti()"
+                        (nuovaSezione)="spostaInNuovaSezione(sezione.codice, $event)"
                         (dragover)="consentiDrop($event)"
                       />
                     </article>
@@ -2123,6 +2140,48 @@ export class ModelloAnteprimaComponent {
     this.documentoModificato.set(true);
     this.cdr.detectChanges();
     this.editorAttivo()?.scriviInFondo();
+  }
+
+  /**
+   * Il testo evidenziato in una sezione nuova, nello stesso punto del
+   * documento (021 FR-002). Il testo prima resta nella sezione; quello dopo,
+   * se c'e' anche testo prima, va in un'altra sezione nuova. Senza testo
+   * prima, la sezione tiene quello dopo e la nuova la precede. Un passo solo
+   * della cronologia.
+   */
+  protected spostaInNuovaSezione(codice: string, parti: PartiSezione): void {
+    const sezioni = this.sezioniLocali();
+    const indice = sezioni.findIndex((sezione) => sezione.codice === codice);
+    if (indice < 0 || !parti.spostati.length) return;
+    this.ricorda();
+    const usati = new Set(sezioni.map((sezione) => sezione.codice));
+    let progressivo = sezioni.length;
+    const nuova = (blocchi: BloccoDocumento[]): SezioneDocumento => {
+      let nome = nomeSezioneDaBlocchi(blocchi) ?? `sezione-${++progressivo}`;
+      if (usati.has(nome)) {
+        let n = 2;
+        while (usati.has(`${nome}-${n}`)) n += 1;
+        nome = `${nome}-${n}`;
+      }
+      usati.add(nome);
+      return { codice: nome, ordine: 0, contenuto: conIdNuovi(blocchi, nome) };
+    };
+    const corrente = sezioni[indice];
+    const spostata = nuova(parti.spostati);
+    const sostitute = parti.prima.length
+      ? [
+          { ...corrente, contenuto: parti.prima },
+          spostata,
+          ...(parti.dopo.length ? [nuova(parti.dopo)] : []),
+        ]
+      : [spostata, { ...corrente, contenuto: parti.dopo }];
+    this.sezioniLocali.set(
+      this.riordina([...sezioni.slice(0, indice), ...sostitute, ...sezioni.slice(indice + 1)]),
+    );
+    this.documentoModificato.set(true);
+    this.sezioneAttiva.set(spostata.codice);
+    this.cdr.detectChanges();
+    this.editorAttivo()?.seleziona({ da: 0, a: 0 });
   }
 
   /**

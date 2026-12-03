@@ -13,4 +13,4 @@
 - [x] T007 Prima revisione in sessione indipendente (PASS) e correzioni; `adev` non è installato. Rilievo MEDIUM, menu non raggiungibile da tastiera: ripreso in T009.
 - [x] T008 [US1] Più sottosezioni per sezione: regola backend, OpenAPI e tipi, schema dell’editor, comandi, controlli, test backend e documentazione (FR-010).
 - [x] T009 [US1, US1b] Menu del tasto destro, con test (FR-011).
-- [ ] T010 Verifiche complete e prova a schermo fatte; seconda revisione indipendente in corso.
+- [x] T010 Verifiche complete, prova a schermo e seconda revisione indipendente (PASS, solo rilievi LOW).

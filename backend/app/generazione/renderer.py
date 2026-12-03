@@ -355,7 +355,8 @@ def marcatori_elenchi(
     inserito in mezzo rinumeri quelli che seguono. Il contatore del primo
     livello prosegue fra elenchi della stessa sezione e riparte a ogni sezione
     e a ogni `TITOLO` (research.md R3); quello del secondo riparte a ogni voce
-    di primo livello. E' la stessa regola dell'editor (`numeraElenchi` in
+    di primo livello. Una voce con `ricomincia` riparte da 1 al suo livello
+    (021 FR-005). E' la stessa regola dell'editor (`numeraElenchi` in
     `modello-anteprima.component.ts`), perche' l'editor deve mostrare cio' che
     il PDF scrive (FR-008).
     """
@@ -377,10 +378,14 @@ def marcatori_elenchi(
             # puntato riparte da 1, come in Word.
             conta = elemento.marcatore is not TipoMarcatore.PUNTATO
             if elemento.livello == 0:
+                if elemento.ricomincia:  # 021 FR-005
+                    primo = 0
                 primo += conta
                 secondo = 0
                 voci.append(_formatta_marcatore(elemento, primo))
             else:
+                if elemento.ricomincia:
+                    secondo = 0
                 secondo += conta
                 voci.append(_formatta_marcatore(elemento, secondo))
         marcatori[blocco.ordine] = voci

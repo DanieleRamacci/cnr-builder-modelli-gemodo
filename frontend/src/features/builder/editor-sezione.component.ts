@@ -26,6 +26,10 @@ import {
   comandoAggiungiSottosezione,
   comandoSelezioneInSottosezione,
   selezionePerSottosezione,
+  selezionePerNuovaSezione,
+  dividiInNuovaSezione,
+  comandoRicomincia,
+  voceNumerata,
   comandoSottosezione,
   comandoTesto,
   creaStato,
@@ -38,6 +42,7 @@ import {
   sottosezioneAlCursore,
   posizioneInTabella,
   type BloccoDocumento,
+  type PartiSezione,
   type StatoSelezione,
 } from './documento-editor';
 
@@ -109,19 +114,47 @@ const COMANDO = 'gemodo-comando';
         [style.left.px]="menu.x"
         (focusout)="uscito.emit($event)"
       >
-        @for (gruppo of gruppi(); track gruppo.codice) {
+        @if (menu.sposta) {
           <button
             type="button"
-            [attr.data-menu-figlio]="gruppo.codice"
-            (click)="
-              menu.conTesto
-                ? selezioneInSottosezione(gruppo.codice)
-                : aggiungiSottosezione(gruppo.codice)
-            "
+            data-menu-sposta
+            (click)="spostaInNuovaSezione()"
             (keydown.escape)="annullaMenuTasto()"
           >
-            {{ menu.conTesto ? 'Inserisci in sezione figlio' : 'Aggiungi sezione figlio vuota'
-            }}{{ gruppi().length > 1 ? ' · ' + gruppo.etichetta : '' }}
+            Sposta testo evidenziato in una nuova sezione
+          </button>
+        }
+        @if (menu.figlio) {
+          @for (gruppo of gruppi(); track gruppo.codice) {
+            <button
+              type="button"
+              [attr.data-menu-figlio]="gruppo.codice"
+              (click)="
+                menu.conTesto
+                  ? selezioneInSottosezione(gruppo.codice)
+                  : aggiungiSottosezione(gruppo.codice)
+              "
+              (keydown.escape)="annullaMenuTasto()"
+            >
+              {{ menu.conTesto ? 'Inserisci in sezione figlio' : 'Aggiungi sezione figlio vuota'
+              }}{{ gruppi().length > 1 ? ' · ' + gruppo.etichetta : '' }}
+            </button>
+          }
+        }
+        @if (menu.voce; as voce) {
+          <button
+            type="button"
+            data-menu-ricomincia
+            (click)="ricomincia()"
+            (keydown.escape)="annullaMenuTasto()"
+          >
+            {{
+              voce.ricomincia
+                ? 'Continua la numerazione'
+                : voce.marcatore === 'ALFABETICO'
+                  ? 'Ricomincia elenco da a'
+                  : 'Ricomincia elenco da 1'
+            }}
           </button>
         }
       </div>
@@ -134,14 +167,21 @@ const COMANDO = 'gemodo-comando';
         [style.left.px]="menu.x"
         (mousedown)="$event.preventDefault()"
       >
-        @for (gruppo of gruppi(); track gruppo.codice) {
-          <button
-            type="button"
-            [attr.data-selezione-figlio]="gruppo.codice"
-            (click)="selezioneInSottosezione(gruppo.codice)"
-          >
-            + Inserisci in sezione figlio{{ gruppi().length > 1 ? ' · ' + gruppo.etichetta : '' }}
+        @if (menu.sposta) {
+          <button type="button" data-selezione-sposta (click)="spostaInNuovaSezione()">
+            Sposta testo evidenziato in una nuova sezione
           </button>
+        }
+        @if (menu.figlio) {
+          @for (gruppo of gruppi(); track gruppo.codice) {
+            <button
+              type="button"
+              [attr.data-selezione-figlio]="gruppo.codice"
+              (click)="selezioneInSottosezione(gruppo.codice)"
+            >
+              + Inserisci in sezione figlio{{ gruppi().length > 1 ? ' · ' + gruppo.etichetta : '' }}
+            </button>
+          }
         }
       </div>
     } @else if (gruppi().length && !nelRiquadro()) {
@@ -216,6 +256,8 @@ export class EditorSezioneComponent implements AfterViewInit {
   readonly uscito = output<FocusEvent>();
   readonly selezione = output<StatoSelezione>();
   readonly cronologia = output<'annulla' | 'ripeti'>();
+  /** Il testo evidenziato va in una sezione nuova (021): il builder dispone le parti. */
+  readonly nuovaSezione = output<PartiSezione>();
 
   private readonly area = viewChild.required<ElementRef<HTMLElement>>('area');
   private vista: EditorView | null = null;
@@ -232,11 +274,23 @@ export class EditorSezioneComponent implements AfterViewInit {
   protected readonly nelRiquadro = signal(false);
   protected readonly sceltaLista = signal(false);
   /** Il menu sul testo evidenziato (020 FR-007), e dove disegnarlo nella sezione. */
-  protected readonly menuSelezione = signal<{ x: number; y: number } | null>(null);
+  protected readonly menuSelezione = signal<{
+    x: number;
+    y: number;
+    sposta: boolean;
+    figlio: boolean;
+  } | null>(null);
   private readonly injector = inject(Injector);
   private trascinando = false;
   /** Il menu del tasto destro (020 FR-011): sul testo evidenziato o nel punto del clic. */
-  protected readonly menuTasto = signal<{ x: number; y: number; conTesto: boolean } | null>(null);
+  protected readonly menuTasto = signal<{
+    x: number;
+    y: number;
+    conTesto: boolean;
+    sposta: boolean;
+    figlio: boolean;
+    voce: { marcatore: string; ricomincia: boolean } | null;
+  } | null>(null);
   /** Cio' che era evidenziato quando si e' premuto il tasto destro. */
   private primaDelTasto: Intervallo | null = null;
   protected readonly erroreRipetizione = signal<string | null>(null);
@@ -506,11 +560,17 @@ export class EditorSezioneComponent implements AfterViewInit {
     const nelRiquadro = this.toccato && !!sottosezioneAlCursore(vista.state);
     this.nelRiquadro.set(nelRiquadro);
     this.menuSelezione.set(null);
-    if (nelRiquadro || !this.gruppi().length) return;
-    if (!this.trascinando && vista.hasFocus() && selezionePerSottosezione(vista.state)) {
-      this.menuSelezione.set(this.sottoLaSelezione(vista));
-      return;
+    if (nelRiquadro) return;
+    if (!this.trascinando && vista.hasFocus()) {
+      // 021 FR-001: «Sposta in una nuova sezione» vale in ogni modello.
+      const sposta = selezionePerNuovaSezione(vista.state);
+      const figlio = !!this.gruppi().length && selezionePerSottosezione(vista.state);
+      if (sposta || figlio) {
+        this.menuSelezione.set({ ...this.sottoLaSelezione(vista), sposta, figlio });
+        return;
+      }
     }
+    if (!this.gruppi().length) return;
     try {
       const { top, bottom } = vista.coordsAtPos(this.toccato ? selection.to : doc.content.size);
       const contenitore = this.area().nativeElement.getBoundingClientRect();
@@ -521,35 +581,48 @@ export class EditorSezioneComponent implements AfterViewInit {
   }
 
   /**
-   * Il tasto destro nel testo comune di un multiplo (020 FR-011). Nei riquadri,
-   * nei modelli singoli e con Maiusc resta il menu del browser.
+   * Il tasto destro nel testo (020 FR-011, 021): sposta in una nuova sezione,
+   * sezione figlio nel testo comune di un multiplo, ricomincia l'elenco su una
+   * voce numerata. Senza comandi da offrire, e con Maiusc, resta il menu del
+   * browser.
    */
   private apriMenuTasto(vista: EditorView, evento: MouseEvent): boolean {
     const prima = this.primaDelTasto;
     this.primaDelTasto = null;
-    if (!this.gruppi().length || evento.shiftKey) return false;
+    if (evento.shiftKey) return false;
     const { doc } = vista.state;
     // Senza un clic (tasto menu della tastiera) vale il cursore.
     const punto = prima && vista.posAtCoords({ left: evento.clientX, top: evento.clientY });
     const pos = punto ? punto.pos : vista.state.selection.to;
-    if (sottosezioneAlCursore(vista.state, pos)) return false;
     const { da, a } = prima ?? this.intervallo();
     let selezione = selezioneSicura(doc, pos, pos);
     if (da !== a && pos >= da && pos <= a) selezione = selezioneSicura(doc, da, a);
+    const stato = vista.state.apply(vista.state.tr.setSelection(selezione));
+    const conTesto = selezionePerSottosezione(stato);
+    const sposta = selezionePerNuovaSezione(stato);
+    const figlio = !!this.gruppi().length && !sottosezioneAlCursore(stato, pos);
+    const voce = voceNumerata(stato);
+    if (!sposta && !figlio && !voce) return false;
     evento.preventDefault();
     this.toccato = true;
     this.trascinando = false;
     vista.dispatch(vista.state.tr.setSelection(selezione).setMeta(SINCRONIZZAZIONE, true));
-    const conTesto = selezionePerSottosezione(vista.state);
     const riquadro = this.area().nativeElement.getBoundingClientRect();
     const x = prima ? evento.clientX - riquadro.left : this.sottoLaSelezione(vista).x;
     const y = prima ? evento.clientY - riquadro.top : this.sottoLaSelezione(vista).y;
-    this.menuTasto.set({ x: Math.max(0, Math.min(x, riquadro.width - 290)), y, conTesto });
+    this.menuTasto.set({
+      x: Math.max(0, Math.min(x, riquadro.width - 290)),
+      y,
+      conTesto,
+      sposta,
+      figlio,
+      voce,
+    });
     // Col fuoco sul comando il menu si usa anche da tastiera.
     afterNextRender(
       () =>
         this.area()
-          .nativeElement.parentElement?.querySelector<HTMLElement>('[data-menu-figlio]')
+          .nativeElement.parentElement?.querySelector<HTMLElement>('[data-menu-tasto] button')
           ?.focus(),
       { injector: this.injector },
     );
@@ -592,6 +665,35 @@ export class EditorSezioneComponent implements AfterViewInit {
         'Non si può inserire questo testo in una sezione figlio. Se comprende una riga di tabella ripetuta, rendila fissa; altrimenti evidenzia almeno una riga.',
       );
     }
+  }
+
+  /**
+   * Il testo evidenziato in una sezione nuova (021 FR-002). L'editor divide,
+   * il builder crea le sezioni: qui il documento non cambia.
+   */
+  protected spostaInNuovaSezione(): void {
+    this.menuTasto.set(null);
+    this.menuSelezione.set(null);
+    const stato = this.vista?.state;
+    const parti = stato && dividiInNuovaSezione(stato);
+    if (!parti?.spostati.length) {
+      this.erroreRipetizione.set(
+        'Evidenzia del testo della sezione, fuori dai riquadri bando figlio, per spostarlo in una nuova sezione.',
+      );
+      return;
+    }
+    if (!parti.prima.length && !parti.dopo.length) {
+      this.erroreRipetizione.set('Il testo evidenziato è già tutta la sezione.');
+      return;
+    }
+    this.erroreRipetizione.set(null);
+    this.nuovaSezione.emit(parti);
+  }
+
+  /** La voce col cursore ricomincia da 1 (o da a), o torna a proseguire (021 FR-006). */
+  protected ricomincia(): void {
+    this.menuTasto.set(null);
+    this.esegui(comandoRicomincia());
   }
 
   /** Il riquadro della sottosezione, con i comandi che agiscono su di essa (FR-004). */

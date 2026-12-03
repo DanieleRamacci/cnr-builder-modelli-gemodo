@@ -147,3 +147,24 @@ def test_editor_e_renderer_usano_la_stessa_regola():
         elenco(0, voce("Sono indetti:"), voce("un posto a Roma", 1)),
     ])
     assert marcatori == {0: ["1.", "a)"]}
+
+
+def test_021_una_voce_che_ricomincia_riparte_da_1_o_da_a():
+    """Due elenchi separati da un capoverso: il secondo ricomincia (021 FR-005, SC-003)."""
+    secondo = voce("terzo")
+    secondo["ricomincia"] = True
+    lettera = voce("y", 1)
+    lettera["ricomincia"] = True
+    testo = resa_testo(
+        elenco(0, voce("primo"), voce("secondo"), voce("x", 1)),
+        paragrafo(1, "Testo fra i due elenchi."),
+        elenco(2, secondo, voce("quarto"), voce("w", 1), lettera),
+    )
+    assert "1. primo 2. secondo a) x Testo fra i due elenchi. 1. terzo 2. quarto a) w a) y" in testo
+
+
+def test_021_ricomincia_falso_non_si_scrive_nel_formato():
+    """I documenti di prima restano identici (021 FR-008)."""
+    blocco = elenco(0, voce("primo"))
+    assert "ricomincia" not in blocco.model_dump(mode="json")["elementi"][0]
+    assert elenco(0, {**voce("primo"), "ricomincia": True}).model_dump(mode="json")["elementi"][0]["ricomincia"] is True

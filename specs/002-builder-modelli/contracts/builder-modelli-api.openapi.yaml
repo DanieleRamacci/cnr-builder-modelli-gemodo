@@ -1317,6 +1317,10 @@ components:
         frammenti:
           type: array
           items: {$ref: '#/components/schemas/FrammentoTesto'}
+        ricomincia:
+          type: boolean
+          default: false
+          description: "021: la voce riparte da 1 (o da a) al suo livello; le seguenti proseguono da li'. Omesso quando falso."
     RigaTabella:
       type: object
       additionalProperties: false

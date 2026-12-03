@@ -20,7 +20,13 @@ import {
   comandoTogliColonna,
   comandoTogliRiga,
   comandoUnisciRighe,
+  comandoRicomincia,
+  conIdNuovi,
   creaStato,
+  dividiInNuovaSezione,
+  nomeSezioneDaBlocchi,
+  numeraElenchi,
+  selezionePerNuovaSezione,
   documentoDaBlocchi,
   pluginEtichette,
   impronta,
@@ -620,5 +626,133 @@ describe('sottosezione nel punto del testo (020)', () => {
       riga('b', 'fine', 2),
     ]);
     expect(comandoSelezioneInSottosezione('x')(seleziona(iniziale, 'prima', 'fine'))).toBe(false);
+  });
+});
+
+describe('nuova sezione dal testo evidenziato, elenco che ricomincia (021)', () => {
+  const riga = (id: string, testo: string, ordine = 0) => blocco(id, [{ testo }], { ordine });
+  const testi = (blocchi: BloccoDocumento[]) =>
+    blocchi.map((b) =>
+      b.elementi?.length
+        ? b.elementi.map((e) => e.frammenti.map((f) => f.testo).join(''))
+        : b.frammenti.map((f) => f.testo).join(''),
+    );
+  const elenco = (id: string, voci: [string, boolean?][], ordine = 0) =>
+    blocco(id, [], {
+      tipo: 'ELENCO',
+      ordine,
+      elementi: voci.map(([testo, ricomincia]) => ({
+        livello: 0 as const,
+        marcatore: 'NUMERICO' as const,
+        frammenti: [{ testo }],
+        ...(ricomincia ? { ricomincia: true } : {}),
+      })),
+    });
+
+  it('divide la sezione in tre parti nei punti evidenziati', () => {
+    const iniziale = stato([
+      riga('a', 'Art. 1 Oggetto'),
+      riga('b', 'Art. 2 Requisiti', 1),
+      riga('c', 'Art. 3 Domande', 2),
+    ]);
+    const parti = dividiInNuovaSezione(seleziona(iniziale, 'Art. 2', 'Requisiti'))!;
+    expect(testi(parti.prima)).toEqual(['Art. 1 Oggetto']);
+    expect(testi(parti.spostati)).toEqual(['Art. 2 Requisiti']);
+    expect(testi(parti.dopo)).toEqual(['Art. 3 Domande']);
+  });
+
+  it('divide a meta riga senza spezzare le etichette e senza perdere testo', () => {
+    const iniziale = stato([riga('a', 'uno {{campo}} due'), riga('b', 'tre quattro', 1)]);
+    const parti = dividiInNuovaSezione(seleziona(iniziale, 'mpo', 'tre'))!;
+    expect(testi(parti.prima)).toEqual(['uno ']);
+    expect(testi(parti.spostati)).toEqual(['{{campo}} due', 'tre']);
+    expect(testi(parti.dopo)).toEqual([' quattro']);
+  });
+
+  it("dall'inizio della sezione: niente prima, il resto dopo", () => {
+    const iniziale = stato([riga('a', 'primo'), riga('b', 'secondo', 1)]);
+    const parti = dividiInNuovaSezione(seleziona(iniziale, 'primo', 'primo'))!;
+    expect(parti.prima).toEqual([]);
+    expect(testi(parti.spostati)).toEqual(['primo']);
+    expect(testi(parti.dopo)).toEqual(['secondo']);
+  });
+
+  it('una voce divisa: la parte dopo non ricomincia', () => {
+    const iniziale = stato([elenco('e', [['uno due', true]])]);
+    const pos = posizioneDi(iniziale, ' due').da;
+    const parti = dividiInNuovaSezione(
+      iniziale.apply(iniziale.tr.setSelection(TextSelection.create(iniziale.doc, 1, pos))),
+    )!;
+    expect(parti.spostati[0].elementi?.[0].ricomincia).toBe(true);
+    expect(parti.dopo[0].elementi?.[0].ricomincia).toBeUndefined();
+  });
+
+  it('non vale se la selezione comincia in un riquadro figlio', () => {
+    const base = stato([riga('a', 'prima'), riga('b', 'dentro', 1), riga('c', 'dopo', 2)]);
+    const iniziale = esegui(
+      seleziona(base, 'dentro', 'dentro'),
+      comandoSelezioneInSottosezione('x'),
+    );
+    expect(blocchiDaDocumento(iniziale.doc)[1].tipo).toBe('SOTTOSEZIONE_RIPETUTA');
+    expect(selezionePerNuovaSezione(seleziona(iniziale, 'dentro', 'dopo'))).toBe(false);
+    // Un riquadro compreso per intero si sposta col testo.
+    const parti = dividiInNuovaSezione(seleziona(iniziale, 'prima', 'dopo'));
+    expect(parti?.spostati.map((b) => b.tipo)).toEqual([
+      'PARAGRAFO',
+      'SOTTOSEZIONE_RIPETUTA',
+      'PARAGRAFO',
+    ]);
+  });
+
+  it('nome dalla prima riga, accorciato; id nuovi col nome della sezione', () => {
+    expect(nomeSezioneDaBlocchi([riga('a', '  Art. 4   Commissione\naltro')])).toBe(
+      'Art. 4 Commissione',
+    );
+    const lungo = 'parola '.repeat(20);
+    expect(nomeSezioneDaBlocchi([riga('a', lungo)])!.length).toBeLessThanOrEqual(61);
+    expect(nomeSezioneDaBlocchi([blocco('t', [], { tipo: 'TABELLA' })])).toBeNull();
+    expect(conIdNuovi([riga('x', 'a'), riga('x', 'b', 1)], 'Art 4').map((b) => b.id)).toEqual([
+      'Art 4-b1',
+      'Art 4-b2',
+    ]);
+  });
+
+  it('numera da 1 la voce che ricomincia, e prosegue da li', () => {
+    const blocchi = [
+      elenco('e1', [['a'], ['b']]),
+      riga('p', 'capoverso', 1),
+      elenco('e2', [['c', true], ['d']], 2),
+    ];
+    const marcatori = numeraElenchi(blocchi);
+    expect(marcatori.get(blocchi[0])).toEqual(['1.', '2.']);
+    expect(marcatori.get(blocchi[2])).toEqual(['1.', '2.']);
+  });
+
+  it('ricomincia e torna a proseguire, e Invio non ricomincia', () => {
+    const iniziale = stato([elenco('e', [['uno'], ['due']])]);
+    const suDue = iniziale.apply(
+      iniziale.tr.setSelection(TextSelection.create(iniziale.doc, posizioneDi(iniziale, 'due').a)),
+    );
+    const ricomincia = esegui(suDue, comandoRicomincia());
+    const voci = () => blocchiDaDocumento(ricomincia.doc)[0].elementi!;
+    expect(voci()[1].ricomincia).toBe(true);
+    expect(
+      blocchiDaDocumento(esegui(ricomincia, comandoRicomincia()).doc)[0].elementi![1].ricomincia,
+    ).toBeUndefined();
+    // Il tondo si conserva da e verso i blocchi.
+    expect(
+      blocchiDaDocumento(documentoDaBlocchi(blocchiDaDocumento(ricomincia.doc)))[0].elementi![1]
+        .ricomincia,
+    ).toBe(true);
+  });
+
+  it('una voce puntata non ricomincia', () => {
+    const iniziale = stato([
+      blocco('e', [], {
+        tipo: 'ELENCO',
+        elementi: [{ livello: 0, marcatore: 'PUNTATO', frammenti: [{ testo: 'x' }] }],
+      }),
+    ]);
+    expect(comandoRicomincia()(iniziale)).toBe(false);
   });
 });

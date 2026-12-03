@@ -1003,6 +1003,71 @@ describe('2b ridotta: anteprima modello', () => {
     verifica(http);
   });
 
+  it('021: the highlighted article becomes a new section, in the same place', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      sezioniCon([
+        paragrafo('a', [{ testo: 'Art. 1 Oggetto' }]),
+        { ...paragrafo('b', [{ testo: 'Art. 2 Requisiti' }]), ordine: 1 },
+        { ...paragrafo('c', [{ testo: 'Art. 3 Domande' }]), ordine: 2 },
+      ]) as typeof sezioniResponse,
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+    const titoli = () =>
+      Array.from(root.querySelectorAll('.section-editor h3')).map((h) => h.textContent);
+    const prima = titoli();
+
+    const vista = vistaDi(fixture, 's1');
+    vista.focus();
+    const { da, a } = posizione(vista, 'Art. 2 Requisiti');
+    vista.dispatch(vista.state.tr.setSelection(TextSelection.create(vista.state.doc, da, a)));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-selezione-sposta]')!.click();
+    fixture.detectChanges();
+
+    expect(titoli()).toEqual([...prima, 'Art. 2 Requisiti', 'Art. 3 Domande']);
+    expect(vistaDi(fixture, 's1').state.doc.textContent).toBe('Art. 1 Oggetto');
+    expect(vistaDi(fixture, 'Art. 2 Requisiti').state.doc.textContent).toBe('Art. 2 Requisiti');
+    // L'anteprima e il salvataggio restano a portata nella barra grigia.
+    expect(root.querySelector('.format-toolbar [data-preview-open-barra]')).not.toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-undo]')!.click();
+    fixture.detectChanges();
+    expect(titoli()).toEqual(prima);
+    verifica(http);
+  });
+
+  it('021: right click on a numbered item restarts the list from 1', () => {
+    const { fixture, http, root } = setup();
+    http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);
+    flushSections(
+      http,
+      sezioniCon([
+        elenco('e', ['Uno', 'Due']),
+        { ...paragrafo('p', [{ testo: 'Capoverso' }]), ordine: 1 },
+        { ...elenco('f', ['Tre', 'Quattro']), ordine: 2 },
+      ]) as typeof sezioniResponse,
+    );
+    flushDerivationConfig(http);
+    fixture.detectChanges();
+    expect(marcatori(root)).toEqual(['1.', '2.', '3.', '4.']);
+
+    cursoreDopo(fixture, 's1', 'Tre');
+    vistaDi(fixture, 's1').dom.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    const voce = root.querySelector<HTMLButtonElement>('[data-menu-ricomincia]')!;
+    expect(voce.textContent?.trim()).toBe('Ricomincia elenco da 1');
+    voce.click();
+    fixture.detectChanges();
+    expect(marcatori(root)).toEqual(['1.', '2.', '1.', '2.']);
+    verifica(http);
+  });
+
   it('020: the plus in the list puts the subsection between the items', () => {
     const { fixture, http, root } = setup();
     http.expectOne('/api/v1/builder/modelli/model').flush(dettaglioMultiplo);

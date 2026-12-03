@@ -824,6 +824,11 @@ export interface components {
              */
             marcatore: "NUMERICO" | "ALFABETICO" | "PUNTATO";
             frammenti?: components["schemas"]["FrammentoTesto"][];
+            /**
+             * @description 021: la voce riparte da 1 (o da a) al suo livello; le seguenti proseguono da li'. Omesso quando falso.
+             * @default false
+             */
+            ricomincia: boolean;
         };
         RigaTabella: {
             ripeti_per?: string | null;

@@ -299,6 +299,25 @@
   }
 
   // Salva dalla barra che resta in alto (riscontro del 2026-10-05).
+  .anteprima-documento {
+    margin-left: auto;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--td-primary);
+    border-radius: 4px;
+    background: #fff;
+    color: var(--td-primary);
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
   .salva-documento {
     margin-left: auto;
     height: 32px;
@@ -329,6 +348,10 @@
 
   // Il suggerimento prende lo spazio che resta sulla riga, e se non basta si
   // accorcia: la barra resta su una riga sola e non scende sul documento.
+  .anteprima-documento + .salva-documento {
+    margin-left: 0;
+  }
+
   .salva-documento + .hint {
     flex: 1 1 0;
     min-width: 0;

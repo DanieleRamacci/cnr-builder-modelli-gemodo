@@ -53,16 +53,34 @@ L'editor mostra il documento come apparirà nel PDF.
   con la freccetta accanto al titolo.
 - **Stile del blocco**: titolo, paragrafo, elenco, allineamento, grassetto e
   corsivo.
+- **Elenco che riparte da 1**: nella stessa sezione la numerazione prosegue
+  da un elenco all'altro. Per far ripartire un elenco premi il **tasto
+  destro** sulla sua prima voce e scegli **Ricomincia elenco da 1** (o **da
+  a**); **Continua la numerazione** toglie la ripartenza.
 - **Interruzione di pagina**: forza l'inizio di una nuova pagina.
 - **Intestazione e piè di pagina**: sono comuni a tutti i modelli dello stesso
   tipo documento e si modificano da *Modifica intestazione e piè di pagina* (vedi
   [Amministrazione](amministrazione.md#intestazione-e-pie-di-pagina)).
 - **Salva documento** registra le modifiche.
 - **Anteprima** e **Impaginazione** mostrano il PDF come verrà generato.
+  **Salva documento** e **Anteprima** sono anche nella barra grigia, che resta
+  in alto mentre scorri il documento.
 
 Il riquadro **Pronto per la pubblicazione** segnala cosa manca prima di poter
 pubblicare. Per esempio, un segnaposto che non corrisponde a un campo del
 modello.
+
+### Dividere in sezioni un bando incollato
+
+1. Incolla in una sezione il testo intero, copiato dal PDF o da Word.
+2. **Evidenzia un articolo** (o la parte che vuoi separare): sotto il testo
+   compare **Sposta testo evidenziato in una nuova sezione**, che c'è anche con
+   il tasto destro.
+3. Il testo evidenziato diventa una sezione nuova, nello stesso punto del
+   documento, con il nome della sua prima riga (lo puoi cambiare). Il testo
+   prima resta nella sezione; quello dopo va in un'altra sezione, che segue.
+   L'ordine del PDF non cambia; **Annulla** torna indietro in un passo.
+4. Ripeti articolo per articolo. Ogni sezione riparte la numerazione da 1.
 
 ### Inserire il testo dei bandi figli
 

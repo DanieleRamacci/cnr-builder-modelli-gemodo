@@ -144,10 +144,14 @@ quindi si legge anche su carta. Ogni altro schema (`javascript:`, `file:`...)
 - `livello`: `0` o `1`. Un terzo livello è rifiutato.
 - `marcatore`: `NUMERICO` (`1.`), `ALFABETICO` (`a)`), `PUNTATO` (cerchio
   pieno al primo livello, vuoto al secondo).
+- `ricomincia` (facoltativo, 021): `true` fa ripartire da 1 (o da `a`) il
+  contatore del livello della voce; le voci seguenti proseguono da lì. Falso
+  non si scrive.
 - **Nessuna voce porta il proprio numero.** Lo calcola la resa: inserendo una
   voce in mezzo, le successive si rinumerano. Il contatore del primo livello
   prosegue fra gli elenchi dello stesso ambito e riparte a ogni sezione, a
-  ogni copia della sottosezione e a ogni blocco `TITOLO`. Dopo una sottosezione
+  ogni copia della sottosezione, a ogni blocco `TITOLO` e a ogni voce con
+  `ricomincia`. Dopo una sottosezione
   riprende la numerazione del contenuto comune. Il secondo livello riparte a
   ogni voce di primo livello. Le voci puntate non consumano numeri.
 - Rientri come in Word: marcatore a 0,63 cm, testo a 1,27 cm, più 1,27 cm per

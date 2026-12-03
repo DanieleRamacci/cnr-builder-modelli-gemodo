@@ -22,6 +22,8 @@ export type ElementoElenco = {
   livello: 0 | 1;
   marcatore: TipoMarcatore;
   frammenti: FrammentoTesto[];
+  /** 021: la voce riparte da 1 (o da a) al suo livello. Assente se prosegue. */
+  ricomincia?: boolean;
 };
 
 /** Cio' che l'incolla produce: capoversi e elenchi, nient'altro (FR-017). */

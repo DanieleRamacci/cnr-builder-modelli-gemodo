@@ -180,7 +180,7 @@ export function numeraElenchi(
     marcatori.set(
       blocco,
       (blocco.elementi ?? []).map((elemento) =>
-        contatore.voce(elemento.livello, elemento.marcatore),
+        contatore.voce(elemento.livello, elemento.marcatore, !!elemento.ricomincia),
       ),
     );
   }
@@ -196,14 +196,17 @@ class Contatore {
     this.secondo = 0;
   }
 
-  voce(livello: 0 | 1, marcatore: TipoMarcatore): string {
+  /** `ricomincia`: la voce riparte da 1 (o da a) al suo livello (021 FR-005). */
+  voce(livello: 0 | 1, marcatore: TipoMarcatore, ricomincia = false): string {
     // Un punto elenco non consuma numeri, come in Word.
     const conta = marcatore === 'PUNTATO' ? 0 : 1;
     if (livello === 0) {
       this.secondo = 0;
+      if (ricomincia) this.primo = 0;
       this.primo += conta;
       return formattaMarcatore(marcatore, this.primo, 0);
     }
+    if (ricomincia) this.secondo = 0;
     this.secondo += conta;
     return formattaMarcatore(marcatore, this.secondo, 1);
   }
@@ -325,7 +328,12 @@ export const schema = new Schema({
     voce: {
       group: 'blocco',
       content: 'inline*',
-      attrs: { ...ATTRIBUTI_TESTO, livello: { default: 0 }, marcatore: { default: 'NUMERICO' } },
+      attrs: {
+        ...ATTRIBUTI_TESTO,
+        livello: { default: 0 },
+        marcatore: { default: 'NUMERICO' },
+        ricomincia: { default: false },
+      },
       defining: true,
       parseDOM: [
         {
@@ -337,6 +345,7 @@ export const schema = new Schema({
               ...leggiAttributiTesto(elemento),
               livello: elemento.getAttribute('data-livello') === '1' ? 1 : 0,
               marcatore: elemento.getAttribute('data-marcatore-tipo') ?? 'NUMERICO',
+              ricomincia: elemento.hasAttribute('data-ricomincia'),
             };
           },
         },
@@ -351,6 +360,7 @@ export const schema = new Schema({
             class: `editor-item${livello === 1 ? ' level-1' : ''}`,
             'data-livello': String(livello),
             'data-marcatore-tipo': nodo.attrs['marcatore'] as string,
+            ...(nodo.attrs['ricomincia'] ? { 'data-ricomincia': '' } : {}),
           },
           0,
         ];
@@ -612,7 +622,12 @@ export function documentoDaBlocchi(blocchi: BloccoDocumento[]): NodoPm {
         for (const elemento of blocco.elementi ?? []) {
           nodi.push(
             N['voce'].create(
-              { ...attrs, livello: elemento.livello, marcatore: elemento.marcatore },
+              {
+                ...attrs,
+                livello: elemento.livello,
+                marcatore: elemento.marcatore,
+                ricomincia: !!elemento.ricomincia,
+              },
               inlineDaFrammenti(elemento.frammenti),
             ),
           );
@@ -696,7 +711,11 @@ function leggiBlocchi(documento: NodoPm, generatore: GeneratoreId): BloccoDocume
   const blocchi: BloccoDocumento[] = [];
   let elenco: BloccoDocumento | null = null;
   documento.forEach((nodo) => {
-    const attrs = nodo.attrs as AttributiTesto & { livello: 0 | 1; marcatore: TipoMarcatore };
+    const attrs = nodo.attrs as AttributiTesto & {
+      livello: 0 | 1;
+      marcatore: TipoMarcatore;
+      ricomincia: boolean;
+    };
     if (nodo.type === N['voce']) {
       const id = attrs.id ?? generatore.nuovo();
       if (!elenco || elenco.id !== id) {
@@ -710,6 +729,7 @@ function leggiBlocchi(documento: NodoPm, generatore: GeneratoreId): BloccoDocume
         livello: attrs.livello === 1 ? 1 : 0,
         marcatore: attrs.marcatore,
         frammenti: frammentiDaInline(nodo),
+        ...(attrs.ricomincia ? { ricomincia: true } : {}),
       });
       return;
     }
@@ -911,6 +931,7 @@ const pluginMarcatori = new Plugin({
           const marcatore = contatore.voce(
             nodo.attrs['livello'] as 0 | 1,
             nodo.attrs['marcatore'] as TipoMarcatore,
+            nodo.attrs['ricomincia'] as boolean,
           );
           decorazioni.push(
             Decoration.node(pos, pos + nodo.nodeSize, { 'data-marcatore': marcatore }),
@@ -1181,7 +1202,14 @@ function confineBlocco(tr: Transaction, pos: number, verso: 'inizio' | 'fine'): 
   if (vuotoPrima && vuotoDopo) return verso === 'inizio' ? prima : dopo;
   if (vuotoPrima) return prima;
   if (vuotoDopo) return dopo;
-  tr.split($pos.start() + scarto);
+  // La seconda meta' di una voce che ricomincia prosegue (021 FR-007).
+  tr.split(
+    $pos.start() + scarto,
+    1,
+    riga.type === N['voce']
+      ? [{ type: N['voce'], attrs: { ...riga.attrs, ricomincia: false } }]
+      : undefined,
+  );
   return $pos.start() + scarto + 1;
 }
 
@@ -1248,6 +1276,132 @@ export function comandoSelezioneInSottosezione(campo: string): Command {
       tr.replaceWith(inizio, fine, N['sottosezione'].create({ ripetiPer: campo }, contenuto));
       tr.setSelection(Selection.near(tr.doc.resolve(inizio + 1)));
       dispatch(tr.scrollIntoView());
+    }
+    return true;
+  };
+}
+
+// --- Nuova sezione dal testo evidenziato, elenco che ricomincia (021) --------
+
+/**
+ * La selezione puo' diventare una sezione a se': non comincia ne' finisce in
+ * un riquadro (uno compreso per intero si sposta col testo) e non sta tutta
+ * dentro una tabella.
+ */
+export function selezionePerNuovaSezione(stato: EditorState): boolean {
+  const { $from, $to, empty } = stato.selection;
+  if (empty) return false;
+  const nelRiquadro = ($pos: typeof $from) =>
+    $pos.depth > 0 && $pos.node(1).type === N['sottosezione'];
+  if (nelRiquadro($from) || nelRiquadro($to)) return false;
+  if ($from.depth > 1 && $to.depth > 1 && $from.before(1) === $to.before(1)) return false;
+  let conRiquadro = false;
+  stato.doc.nodesBetween($from.pos, $to.pos, (nodo) => {
+    conRiquadro ||= nodo.type === N['sottosezione'];
+    return !conRiquadro;
+  });
+  return conRiquadro || !!stato.doc.textBetween($from.pos, $to.pos, '\n', '\n').trim();
+}
+
+/** Le tre parti di una sezione divisa dall'evidenziazione; vuota se non c'e' testo. */
+export type PartiSezione = {
+  prima: BloccoDocumento[];
+  spostati: BloccoDocumento[];
+  dopo: BloccoDocumento[];
+};
+
+/**
+ * La sezione divisa nei punti dell'evidenziazione (021 FR-002), con la regola
+ * della 020: una riga si divide nel punto, senza spezzare un'etichetta; una
+ * tabella toccata in parte va intera. Lo stato dell'editor non cambia: le
+ * parti le dispone il builder, che ne fa sezioni.
+ */
+export function dividiInNuovaSezione(stato: EditorState): PartiSezione | null {
+  if (!selezionePerNuovaSezione(stato)) return null;
+  const tr = stato.tr;
+  const fineIniziale = confineBlocco(tr, stato.selection.to, 'fine');
+  const passi = tr.steps.length;
+  const inizio = confineBlocco(tr, stato.selection.from, 'inizio');
+  const fine = tr.mapping.slice(passi).map(fineIniziale);
+  if (fine <= inizio) return null;
+  const parte = (da: number, a: number): BloccoDocumento[] => {
+    const contenuto = tr.doc.content.cut(da, a);
+    let conTesto = false;
+    contenuto.forEach((nodo) => {
+      conTesto ||= nodo.type !== N['paragrafo'] || !!nodo.textContent.trim();
+    });
+    return conTesto ? blocchiDaDocumento(N['doc'].create(null, contenuto)) : [];
+  };
+  return {
+    prima: parte(0, inizio),
+    spostati: parte(inizio, fine),
+    dopo: parte(fine, tr.doc.content.size),
+  };
+}
+
+/**
+ * Il nome di una sezione nuova (021 FR-004): la sua prima riga con del testo,
+ * di solito il titolo dell'articolo, al massimo 60 caratteri. Nullo se non ha
+ * testo (una tabella sola).
+ */
+export function nomeSezioneDaBlocchi(blocchi: BloccoDocumento[]): string | null {
+  for (const blocco of blocchiConFigli(blocchi)) {
+    const frammenti = blocco.elementi?.length ? blocco.elementi[0].frammenti : blocco.frammenti;
+    const riga = frammenti
+      .map((frammento) => frammento.testo)
+      .join('')
+      .split('\n')
+      .map((parte) => parte.replace(/\s+/g, ' ').trim())
+      .find(Boolean);
+    if (!riga) continue;
+    if (riga.length <= 60) return riga;
+    const taglio = riga.slice(0, 60);
+    const spazio = taglio.lastIndexOf(' ');
+    return (spazio > 30 ? taglio.slice(0, spazio) : taglio).trimEnd() + '…';
+  }
+  return null;
+}
+
+/**
+ * Gli stessi blocchi con id nuovi, dal nome della sezione che li riceve: chi
+ * viene da un'altra sezione o da una riga divisa non deve portarsi l'id.
+ */
+export function conIdNuovi(blocchi: BloccoDocumento[], prefisso: string): BloccoDocumento[] {
+  let progressivo = 0;
+  const rinomina = (lista: BloccoDocumento[]): BloccoDocumento[] =>
+    lista.map((blocco) => ({
+      ...blocco,
+      id: `${prefisso}-b${++progressivo}`,
+      ...(blocco.blocchi ? { blocchi: rinomina(blocco.blocchi) } : {}),
+    }));
+  return rinomina(blocchi);
+}
+
+/** La voce numerata o a lettere col cursore, se c'e': il tasto destro offre di farla ricominciare. */
+export function voceNumerata(
+  stato: EditorState,
+): { marcatore: TipoMarcatore; ricomincia: boolean } | null {
+  const nodo = stato.selection.$from.parent;
+  if (nodo.type !== N['voce'] || nodo.attrs['marcatore'] === 'PUNTATO') return null;
+  return {
+    marcatore: nodo.attrs['marcatore'] as TipoMarcatore,
+    ricomincia: !!nodo.attrs['ricomincia'],
+  };
+}
+
+/** La voce col cursore ricomincia da 1 (o da a), o torna a proseguire (021 FR-006). */
+export function comandoRicomincia(): Command {
+  return (stato, dispatch) => {
+    const { $from } = stato.selection;
+    if (!voceNumerata(stato)) return false;
+    if (dispatch) {
+      const nodo = $from.parent;
+      dispatch(
+        stato.tr.setNodeMarkup($from.before(), undefined, {
+          ...nodo.attrs,
+          ricomincia: !nodo.attrs['ricomincia'],
+        }),
+      );
     }
     return true;
   };
@@ -1864,7 +2018,10 @@ const dividiVoce: Command = (stato, dispatch) => {
   if (dispatch) {
     const tr = stato.tr;
     if (!stato.selection.empty) tr.deleteSelection();
-    tr.split(tr.selection.from, 1, [{ type: N['voce'], attrs: $from.parent.attrs }]);
+    // La parte dopo prosegue la numerazione (021 FR-007).
+    tr.split(tr.selection.from, 1, [
+      { type: N['voce'], attrs: { ...$from.parent.attrs, ricomincia: false } },
+    ]);
     dispatch(tr.scrollIntoView());
   }
   return true;

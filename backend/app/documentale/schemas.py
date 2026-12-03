@@ -105,6 +105,10 @@ class ElementoElenco(DocumentaleBaseModel):
     livello: int = 0
     marcatore: TipoMarcatore = TipoMarcatore.NUMERICO
     frammenti: list[FrammentoTesto] = Field(default_factory=list)
+    # 021 FR-005: la voce riparte da 1 (o da a) al suo livello; le seguenti
+    # proseguono da li'. Falso non si scrive: i documenti di prima restano
+    # identici, anche nel confronto delle sezioni per l'audit (FR-008).
+    ricomincia: bool = Field(default=False, exclude_if=lambda valore: not valore)
 
 
 class CellaTabella(DocumentaleBaseModel):
